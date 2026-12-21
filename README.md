@@ -204,6 +204,7 @@ Detalle: [`docs/risk-policy.md`](docs/risk-policy.md) y
 | [`docs/multi-exchange.md`](docs/multi-exchange.md) | Normalizar mínimos, steps y fees por exchange |
 | [`docs/polymarket.md`](docs/polymarket.md) | Mercados binarios: discovery, edge y paper |
 | [`docs/realtime.md`](docs/realtime.md) | WebSocket, bus de eventos y consumo |
+| [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-trading-2026-12.md) | Evidencia 2026 sobre trading agéntico y catálogo de estrategias |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Síntomas, causas y arreglos |
 | [`docs/roadmap.md`](docs/roadmap.md) | Qué falta y cómo construirlo |
 
