@@ -240,9 +240,73 @@ docker-compose.yml
 | 4 | Estrategia de consenso con journal y métricas | 50 trades paper registrados y veredicto de `metrics.py` |
 | 5 | Agente investigador diario (ficha + backtest + revisión) | Una hipótesis evaluada por semana con veredicto |
 | 6 | Docker compose core + research + agent | Core corre 72 h sin caerse; agente sin claves reales |
-| 7 | Micro-capital $100 | Solo si fase 4 y 5 cumplen los criterios de promoción |
+| 7 | Strategy runner autónomo (`trader.py`) con PaperVenue + CCXT/Alpaca y planes de stop automáticos | 4 semanas operando sin intervención en paper/sandbox; reconcile limpio |
+| 8 | Micro-capital $100 | Solo si fase 7 cumple los criterios de promoción |
 
-## 10. Qué NO hacer (por evidencia)
+## 10. Ejecución autónoma (sin operador)
+
+El operador no va a estar presente para confirmar cada orden. El sistema tiene
+que abrir, proteger y cerrar posiciones solo. Eso **no** significa poner al LLM
+en el camino de la orden: significa que el executor determinístico corre 24/7 y
+el agente supervisa.
+
+### 10.1 Quién ejecuta
+
+| Componente | Rol | Cadencia |
+| --- | --- | --- |
+| **Strategy runner** (`trader.py`) | Evalúa la estrategia al cierre de vela, calcula cartera objetivo, abre/cierra y registra el plan de stop | Cada vela (1h o 1d) |
+| **Risk engine** | Ejecuta stops y targets de los planes | Cada 60 s |
+| **Reconcile** | Verifica planes, venue y journal | Al iniciar y diario |
+| **Agente OpenCode** | Investiga, revisa, escribe journal, alerta incidentes | Diario / a demanda |
+
+Si el agente está apagado, el core sigue operando. El agente no es el scheduler.
+
+### 10.2 Ciclo del strategy runner (una vela)
+
+1. Actualizar velas cerradas del universo.
+2. Calcular la señal (TSMOM Donchian + vol target) sin mirar la vela en curso.
+3. Construir la cartera objetivo: pesos por activo, máximo N posiciones.
+4. Calcular órdenes: diferencia entre objetivo y actual, normalizada por
+   exchange (`exchange_rules.py`).
+5. Aplicar gates: `HALT`, drawdown breaker, racha de pérdidas, caps, liquidez,
+   mínimo del venue.
+6. Enviar órdenes idempotentes con `client_order_id`.
+7. Registrar el plan de stop/target en `risk_engine.py` para cada posición nueva.
+8. Journal + notificación ntfy + log.
+9. Reconciliar contra el venue.
+
+### 10.3 Modos
+
+| Modo | Executor | Confirmación humana |
+| --- | --- | --- |
+| `paper` | `PaperVenue` local (fills simulados con fees reales) | No |
+| `sandbox` | CCXT testnet | No |
+| `live` | CCXT / Alpaca real | No, con flags y caps explícitos |
+
+El modo live requiere `AUTOTRADE_ENABLED=true` + `ALLOW_LIVE=true` +
+`RISK_ENGINE_LIVE=true`. Sin los tres, el runner opera en paper o sandbox.
+
+### 10.4 Lo que evita que se descontrole
+
+- `state/HALT`: bloquea entradas nuevas; los stops siguen activos.
+- **Pérdida diaria máxima** (ej. 3% del equity): al superarla, HALT automático.
+- **Drawdown breaker**: 10% real / 15% paper → vuelta a paper.
+- Máximo de posiciones abiertas y tope por activo.
+- `MAX_ORDER_VALUE_USD`, `MIN_NOTIONAL_USD`, `MAX_SLIPPAGE_PCT` en el executor.
+- Claves sin permiso de retiro, separadas por entorno.
+- Reconciliación al arranque: una posición sin plan bloquea nuevas entradas.
+- Notificación push de cada entrada, salida y error.
+- Idempotencia: reiniciar el proceso no duplica órdenes.
+
+### 10.5 Agente headless (opcional)
+
+Para señales discrecionales (consenso, noticias), el agente puede correr por
+cron con `opencode run` y publicar en AI-Trader paper. No recibe claves de
+ejecución real: propone y el runner decide. Si se quisiera que el LLM llame
+directamente a `create_order`, queda limitado a paper o sandbox y con permisos
+explícitos; nunca en live.
+
+## 11. Qué NO hacer (por evidencia)
 
 - No poner al LLM a decidir cada vela ni cada 5 minutos.
 - No confiar en el Sharpe de un backtest sin DSR/PBO y sin costos.
