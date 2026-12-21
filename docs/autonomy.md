@@ -11,6 +11,7 @@ qué corre, cómo programarlo, cómo se avisa y cómo se frena.
 | `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
 | `reconcile.py` | Diario | Compara planes, venue, paper y journal |
 | `collector.py` | Cada 5 min | Snapshots de mercado + heartbeat |
+| `social_feeds.py fetch` | Cada hora | Snapshots de feeds sociales agénticos (`data/social/`) |
 | Agente OpenCode | Diario / a demanda | Investiga, revisa, escribe handoff |
 
 Si el agente está apagado, `trader.py` y `risk_engine.py` siguen operando.
@@ -56,6 +57,21 @@ Register-ScheduledTask -TaskName "AutotraderTrader" -Action $action -Trigger $tr
 
 Un trigger por hora dispara `--once`; el estado vive en `state/paper.json` y es
 idempotente: si no hay cambios de señal, no opera.
+
+Tarea equivalente registrada para los feeds sociales (snapshots point-in-time):
+
+```powershell
+$py = (Get-Command python).Source
+$wd = "C:\ruta\Autotrader"
+$action  = New-ScheduledTaskAction -Execute $py `
+  -Argument "scripts\social_feeds.py fetch --source all --limit 25" -WorkingDirectory $wd
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
+  -RepetitionInterval (New-TimeSpan -Hours 1)
+$set     = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
+  -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "AutotraderSocialFeeds" -Action $action `
+  -Trigger $trigger -Settings $set
+```
 
 ### Linux (systemd)
 

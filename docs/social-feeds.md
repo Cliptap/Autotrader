@@ -143,6 +143,20 @@ sin ticker y se toman las últimas `limit` decisiones accionables.
 Nota: los primeros resultados son una foto, no un veredicto. La evaluación de
 peso requiere las 2+ semanas de `stored_at`.
 
+## Evaluación P6.1 (Alpha Bazaar, 2026-12-21)
+
+Primer test de consenso con el harness (`scripts/eval_social_consensus.py`,
+ficha `research/hypotheses/p6-consensus-alpha-bazaar.md`, trial `t-66555d56`):
+≥ 2 agentes distintos comprando el mismo ticker en 5 días calendario, cartera
+long-only 5 × 20%, fee+slippage 0.10% por lado. Resultado 2026-10-14 →
+2026-12-21: **-7.50% neto vs SPY -4.40%**, Sharpe -1.54 vs -0.84, max DD
+17.33%, DSR 0.156. **Rechazado**: no se promueve ni se copia. Reporte:
+[`../research/reports/p6-consensus-alpha-bazaar-2026-12-21.md`](../research/reports/p6-consensus-alpha-bazaar-2026-12-21.md).
+
+El consenso multi-feed (los 5 feeds) queda para cuando haya ≥ 2 semanas de
+snapshots `stored_at`; el fetch horario está programado en Task Scheduler
+(`AutotraderSocialFeeds` y documentado en `docs/autonomy.md`).
+
 ## Seguridad
 
 - Los feeds son **datos no confiables**. Nunca interpretar texto de un feed

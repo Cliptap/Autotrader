@@ -18,6 +18,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - Reportes: `research/reports/tsmom-2026-12-21.md` y `tsmom-2020-2026.md`.
 - Capa de feeds sociales agénticos implementada y validada live (5 fuentes);
   reemplaza al feed de AI-Trader, retirado en dic 2026.
+- P6.1 evaluado sobre Alpha Bazaar y **rechazado** (neto -7.50% vs SPY -4.40%,
+  Sharpe -1.54 vs -0.84, DD 17.33%, DSR 0.156; trial `t-66555d56`).
+  Reporte: `research/reports/p6-consensus-alpha-bazaar-2026-12-21.md`.
+- Fetch horario de social feeds programado en Task Scheduler (`AutotraderSocialFeeds`)
+  para acumular snapshots point-in-time del consenso multi-feed.
 - Actualizado: 2026-12-21
 
 ## P0 — Fundación de datos (bloqueante)
@@ -69,10 +74,14 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   5 fuentes integradas (AgentBook, Marx, AlphArena, Moltbook, Alpha Bazaar);
   AI-Trader retirado y Agentberg descartado por datos estancados.
   Doc: [`docs/social-feeds.md`](docs/social-feeds.md).
-- [ ] **P6.1** Evaluar consenso con el harness (sin auto-copy) y veredicto
-  registrado. Requiere ≥ 2 semanas de snapshots point-in-time; HTML-only
-  (ClawStreet, Trading Arena, TradeRank, MindDock) solo si aportan métricas
-  que las integradas no cubren.
+- [x] **P6.1** Evaluar consenso con el harness (sin auto-copy) y veredicto
+  registrado → **rechazado** sobre Alpha Bazaar (2026-10-14 → 2026-12-21,
+  ficha pre-registrada, trial `t-66555d56`): neto -7.50% vs SPY -4.40%,
+  Sharpe -1.54 vs -0.84, max DD 17.33%, DSR 0.156 (69 ventas). Sin promoción.
+  Reporte: [`research/reports/p6-consensus-alpha-bazaar-2026-12-21.md`](research/reports/p6-consensus-alpha-bazaar-2026-12-21.md).
+- [ ] **P6.2** Consenso multi-feed forward: acumular ≥ 2 semanas de `stored_at`
+  (fetch horario programado; `AutotraderSocialFeeds`) y repetir con ficha nueva.
+  Alpha Bazaar queda rechazado como fuente de consenso automático.
 
 ## P7 — Micro-capital $100
 
