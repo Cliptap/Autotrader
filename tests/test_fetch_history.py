@@ -164,7 +164,7 @@ def test_fetch_klines_falls_back_to_daily_and_is_idempotent(tmp_path, monkeypatc
     assert len(fh.read_csv_rows(csv_path)) == 2
 
 
-def test_checksum_mismatch_aborts(tmp_path, monkeypatch):
+def test_checksum_mismatch_skips_the_period(tmp_path, monkeypatch):
     bad_zip = zip_csv(KLINE_TEXT)
     monthly_url = fh.klines_url("BTCUSDT", "1h", "2026-01")
 
@@ -177,8 +177,30 @@ def test_checksum_mismatch_aborts(tmp_path, monkeypatch):
 
     monkeypatch.setattr(fh, "fetch", fake_fetch)
     manifest = fh.Manifest(tmp_path / "manifest.json")
-    with pytest.raises(ValueError):
-        fh.fetch_klines(tmp_path, manifest, "BTCUSDT", "1h", ["2026-01"])
+    added = fh.fetch_klines(tmp_path, manifest, "BTCUSDT", "1h", ["2026-01"])
+    assert added == 0
+    assert not manifest.processed("klines/spot/BTCUSDT/1h.csv", "2026-01")
+    assert fh.read_csv_rows(tmp_path / "klines" / "spot" / "BTCUSDT" / "1h.csv") == []
+
+
+def test_network_error_does_not_trigger_daily_fallback(tmp_path, monkeypatch):
+    monthly_url = fh.klines_url("BTCUSDT", "1h", "2026-01")
+    daily_url = fh.klines_url("BTCUSDT", "1h", "2026-01-01", kind="daily")
+    calls: list[str] = []
+
+    def fake_fetch(url: str, timeout: int = 60):
+        calls.append(url)
+        if url == monthly_url:
+            raise fh.FetchError("timeout simulado")
+        return None
+
+    monkeypatch.setattr(fh, "fetch", fake_fetch)
+    monkeypatch.setattr(fh, "days_of_month", lambda month, until=None: ["2026-01-01"])
+    manifest = fh.Manifest(tmp_path / "manifest.json")
+    added = fh.fetch_klines(tmp_path, manifest, "BTCUSDT", "1h", ["2026-01"])
+    assert added == 0
+    assert daily_url not in calls
+    assert not manifest.processed("klines/spot/BTCUSDT/1h.csv", "2026-01")
 
 
 def test_fetch_fng_merges_existing(tmp_path, monkeypatch):

@@ -32,6 +32,7 @@ import io
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -212,17 +213,27 @@ def merge_rows(existing: Iterable[list[Any]], new: Iterable[list[Any]]) -> list[
 
 
 # ─── IO ───────────────────────────────────────────────
-def fetch(url: str, timeout: int = 60) -> bytes | None:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            return response.read()
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return None
-        raise
-    except urllib.error.URLError:
-        return None
+class FetchError(RuntimeError):
+    """Network error after retries. Different from a 404 (file not found)."""
+
+
+def fetch(url: str, timeout: int = 60, retries: int = 3) -> bytes | None:
+    """Return the body, None on 404, or raise FetchError on network failure."""
+    last_error: Exception | None = None
+    for attempt in range(retries):
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            last_error = exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = exc
+        if attempt < retries - 1:
+            time.sleep(1.5 * (attempt + 1))
+    raise FetchError(f"no se pudo descargar {url}: {last_error}")
 
 
 def read_csv_rows(path: Path) -> list[list[str]]:
@@ -321,7 +332,11 @@ def fetch_klines(
     for month in months:
         if not refresh and manifest.processed(key, month):
             continue
-        raw = _download_verified(klines_url(symbol, interval, month), refresh)
+        try:
+            raw = _download_verified(klines_url(symbol, interval, month), refresh)
+        except (FetchError, ValueError) as exc:
+            print(f"  aviso {symbol} {interval} {month}: {exc}", file=sys.stderr, flush=True)
+            continue
         if raw is not None:
             new_rows = parse_kline_csv(raw)
             rows = merge_rows(rows, new_rows)
@@ -329,11 +344,15 @@ def fetch_klines(
             manifest.mark(key, month)
             continue
 
-        # Monthly file not published yet: fall back to daily files.
+        # Monthly file not published yet (404): fall back to daily files.
         for day in days_of_month(month, until=today):
             if not refresh and manifest.processed(key, day):
                 continue
-            daily = _download_verified(klines_url(symbol, interval, day, kind="daily"), refresh)
+            try:
+                daily = _download_verified(klines_url(symbol, interval, day, kind="daily"), refresh)
+            except (FetchError, ValueError) as exc:
+                print(f"  aviso {symbol} {interval} {day}: {exc}", file=sys.stderr, flush=True)
+                continue
             if daily is None:
                 continue
             new_rows = parse_kline_csv(daily)
@@ -365,7 +384,11 @@ def fetch_funding(
     for month in months:
         if not refresh and manifest.processed(key, month):
             continue
-        raw = _download_verified(funding_url(symbol, month), refresh)
+        try:
+            raw = _download_verified(funding_url(symbol, month), refresh)
+        except (FetchError, ValueError) as exc:
+            print(f"  aviso funding {symbol} {month}: {exc}", file=sys.stderr, flush=True)
+            continue
         if raw is None:
             continue
         new_rows = parse_funding_csv(raw)
@@ -381,9 +404,13 @@ def fetch_fng(out: Path, manifest: Manifest, refresh: bool = False) -> int:
     key = "fng.csv"
     path = out / key
     rows = [] if refresh else read_csv_rows(path)
-    raw = fetch(FNG_URL)
+    try:
+        raw = fetch(FNG_URL)
+    except FetchError as exc:
+        print(f"  aviso: no se pudo descargar Fear & Greed ({exc})", file=sys.stderr, flush=True)
+        raw = None
     if raw is None:
-        print("  aviso: no se pudo descargar Fear & Greed", file=sys.stderr)
+        print("  aviso: Fear & Greed sin datos", file=sys.stderr)
     else:
         rows = merge_rows(rows, parse_fng_json(raw))
     write_csv_rows(path, FNG_HEADER, rows)
@@ -425,16 +452,16 @@ def main(argv: list[str] | None = None) -> int:
     for symbol in symbols:
         for interval in intervals:
             added = fetch_klines(out, manifest, symbol, interval, months, refresh=args.refresh)
-            print(f"klines {symbol} {interval}: +{added} filas")
+            print(f"klines {symbol} {interval}: +{added} filas", flush=True)
         if args.funding:
             added = fetch_funding(out, manifest, symbol, months, refresh=args.refresh)
-            print(f"funding {symbol}: +{added} filas")
+            print(f"funding {symbol}: +{added} filas", flush=True)
 
     if args.fng:
-        print(f"fng: {fetch_fng(out, manifest, refresh=args.refresh)} filas")
+        print(f"fng: {fetch_fng(out, manifest, refresh=args.refresh)} filas", flush=True)
 
     manifest.save()
-    print(f"manifest: {out / 'manifest.json'}")
+    print(f"manifest: {out / 'manifest.json'}", flush=True)
     return 0
 
 

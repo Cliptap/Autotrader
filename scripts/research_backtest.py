@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Run a strategy on the historical store with the v2 evaluation engine.
+
+Usage:
+    python scripts/research_backtest.py --symbols BTCUSDT --interval 1h --strategy buyhold
+    python scripts/research_backtest.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT --interval 1d --strategy buyhold --json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from research.data import load_funding, load_symbols  # noqa: E402
+from research.engine import Config, History, buy_and_hold, run_backtest  # noqa: E402
+from research.metrics import (  # noqa: E402
+    classify_trend,
+    deflated_sharpe,
+    kurtosis,
+    performance,
+    regime_breakdown,
+    returns_from_equity,
+    sharpe_per_period,
+    skewness,
+)
+from research.trials import record_trial, trial_stats  # noqa: E402
+
+PERIODS_PER_YEAR = {"1h": 8760.0, "1d": 365.0}
+
+
+def equal_weight(symbols: list[str]):
+    weight = 1.0 / len(symbols)
+
+    def strategy(history: History) -> dict[str, float]:
+        return {symbol: weight for symbol in symbols}
+
+    return strategy
+
+
+def build_strategy(name: str, symbols: list[str]):
+    if name == "buyhold":
+        return equal_weight(symbols) if len(symbols) > 1 else buy_and_hold(symbols[0])
+    raise SystemExit(f"estrategia desconocida: {name}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Backtest v2 sobre el histórico local.")
+    parser.add_argument("--data", default=str(ROOT / "data" / "history"))
+    parser.add_argument("--symbols", default="BTCUSDT")
+    parser.add_argument("--interval", choices=("1h", "1d"), default="1h")
+    parser.add_argument("--strategy", default="buyhold")
+    parser.add_argument("--cash", type=float, default=10_000.0)
+    parser.add_argument("--fee", type=float, default=0.001, help="fee por lado (fracción)")
+    parser.add_argument("--slippage", type=float, default=0.0005, help="slippage por lado (fracción)")
+    parser.add_argument("--funding", action="store_true", help="aplicar funding de futuros si existe")
+    parser.add_argument("--regime-window", type=int, default=200)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--record", action="store_true", help="registrar el trial")
+    parser.add_argument("--verdict", default="pending")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")  # type: ignore[union-attr]
+        except (AttributeError, ValueError):
+            pass
+
+    args = build_parser().parse_args(argv)
+    symbols = [symbol.strip().upper() for symbol in args.symbols.split(",") if symbol.strip()]
+    try:
+        series = load_symbols(args.data, symbols, args.interval)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    funding: dict[str, dict[int, float]] = {}
+    if args.funding:
+        for symbol in symbols:
+            rates = load_funding(Path(args.data) / "funding" / f"{symbol}.csv")
+            if rates:
+                funding[symbol] = rates
+
+    config = Config(initial_cash=args.cash, fee_rate=args.fee, slippage=args.slippage, funding=funding)
+    strategy = build_strategy(args.strategy, symbols)
+    result = run_backtest(series, strategy, config)
+
+    periods = PERIODS_PER_YEAR[args.interval]
+    metrics = performance(result.equity, periods)
+    returns = returns_from_equity(result.equity)
+    sr = sharpe_per_period(returns) or 0.0
+    stats = trial_stats()
+    dsr = deflated_sharpe(
+        sr,
+        len(returns),
+        skewness(returns),
+        kurtosis(returns),
+        trials=max(stats["n"], 1),
+        trial_sr_variance=stats["sharpe_variance"],
+    )
+
+    first_symbol = symbols[0]
+    closes = [bar.close for bar in series[first_symbol]]
+    labels = classify_trend(closes, window=args.regime_window)[1:]
+    regimes = regime_breakdown(returns, labels, periods_per_year=periods)
+
+    payload = {
+        "strategy": args.strategy,
+        "symbols": symbols,
+        "interval": args.interval,
+        "bars": len(result.timeline),
+        "trades": len(result.trades),
+        "metrics": metrics,
+        "deflated_sharpe": dsr,
+        "trials": stats["n"],
+        "regimes": regimes,
+    }
+
+    if args.record:
+        record_trial(
+            hypothesis=f"{args.strategy} on {','.join(symbols)} {args.interval}",
+            params={"strategy": args.strategy, "fee": args.fee, "slippage": args.slippage},
+            data={"source": "binance_vision", "symbols": symbols, "interval": args.interval, "bars": len(result.timeline)},
+            result={
+                "sharpe_per_period": sr,
+                "sharpe_annual": metrics.get("sharpe"),
+                "max_drawdown": metrics.get("max_drawdown"),
+                "dsr": dsr["dsr"],
+            },
+            verdict=args.verdict,
+        )
+
+    if args.json:
+        print(json.dumps(payload, indent=2, default=str))
+        return 0
+
+    print(f"{args.strategy} · {', '.join(symbols)} · {args.interval} · {len(result.timeline)} barras")
+    print(f"  retorno total      {metrics['total_return'] * 100:+.2f}%")
+    if metrics.get("cagr") is not None:
+        print(f"  CAGR               {metrics['cagr'] * 100:+.2f}%")
+    print(f"  volatilidad anual  {metrics['annual_volatility'] * 100:.2f}%")
+    print(f"  Sharpe             {metrics['sharpe'] if metrics['sharpe'] is None else round(metrics['sharpe'], 2)}")
+    print(f"  max drawdown       {metrics['max_drawdown'] * 100:.2f}%")
+    print(f"  trades             {len(result.trades)}")
+    print(f"  DSR (n={max(stats['n'], 1)})     {dsr['dsr']:.3f}  (SR0 {dsr['sr0']:.4f} por período)")
+    for label, values in regimes.items():
+        print(f"  régimen {label:<5}    ret medio {values['mean_return'] * 100:+.4f}% · hit {values['hit_rate'] * 100:.1f}%")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
