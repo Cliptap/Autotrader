@@ -42,9 +42,29 @@ def equal_weight(symbols: list[str]):
     return strategy
 
 
-def build_strategy(name: str, symbols: list[str]):
+def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
     if name == "buyhold":
         return equal_weight(symbols) if len(symbols) > 1 else buy_and_hold(symbols[0])
+    if name == "tsmom":
+        from research.strategies.tsmom import Tsmom, TsmomParams
+
+        default_lookbacks = (168, 336, 672) if args.interval == "1h" else (20, 40, 80)
+        lookbacks = (
+            tuple(int(item) for item in args.lookbacks.split(","))
+            if args.lookbacks
+            else default_lookbacks
+        )
+        vol_window = args.vol_window or (168 if args.interval == "1h" else 30)
+        return Tsmom(
+            symbols,
+            TsmomParams(
+                lookbacks=lookbacks,
+                vol_window=vol_window,
+                vol_target=args.vol_target,
+                periods_per_year=PERIODS_PER_YEAR[args.interval],
+                max_weight=args.max_weight,
+            ),
+        )
     raise SystemExit(f"estrategia desconocida: {name}")
 
 
@@ -58,6 +78,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fee", type=float, default=0.001, help="fee por lado (fracción)")
     parser.add_argument("--slippage", type=float, default=0.0005, help="slippage por lado (fracción)")
     parser.add_argument("--funding", action="store_true", help="aplicar funding de futuros si existe")
+    parser.add_argument("--lookbacks", default=None, help="TSMOM: lookbacks separados por coma")
+    parser.add_argument("--vol-window", type=int, default=None, help="TSMOM: ventana de volatilidad")
+    parser.add_argument("--vol-target", type=float, default=0.30, help="TSMOM: volatilidad anual objetivo")
+    parser.add_argument("--max-weight", type=float, default=0.5, help="TSMOM: peso máximo por activo")
+    parser.add_argument("--rebalance-threshold", type=float, default=0.001)
     parser.add_argument("--regime-window", type=int, default=200)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--record", action="store_true", help="registrar el trial")
@@ -87,8 +112,14 @@ def main(argv: list[str] | None = None) -> int:
             if rates:
                 funding[symbol] = rates
 
-    config = Config(initial_cash=args.cash, fee_rate=args.fee, slippage=args.slippage, funding=funding)
-    strategy = build_strategy(args.strategy, symbols)
+    config = Config(
+        initial_cash=args.cash,
+        fee_rate=args.fee,
+        slippage=args.slippage,
+        funding=funding,
+        rebalance_threshold=args.rebalance_threshold,
+    )
+    strategy = build_strategy(args.strategy, symbols, args)
     result = run_backtest(series, strategy, config)
 
     periods = PERIODS_PER_YEAR[args.interval]
@@ -125,7 +156,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.record:
         record_trial(
             hypothesis=f"{args.strategy} on {','.join(symbols)} {args.interval}",
-            params={"strategy": args.strategy, "fee": args.fee, "slippage": args.slippage},
+            params={
+                "strategy": args.strategy,
+                "fee": args.fee,
+                "slippage": args.slippage,
+                "lookbacks": args.lookbacks,
+                "vol_window": args.vol_window,
+                "vol_target": args.vol_target,
+                "max_weight": args.max_weight,
+            },
             data={"source": "binance_vision", "symbols": symbols, "interval": args.interval, "bars": len(result.timeline)},
             result={
                 "sharpe_per_period": sr,

@@ -8,28 +8,31 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 ## Estado
 
-- Fase actual: **P0 — Fundación de datos**
+- Fase actual: **P0 — verificando la descarga completa**
+- P1 (motor de evaluación) y P2.1 (TSMOM) implementados y testeados; P2.2/P2.3
+  esperan los datos descargados.
 - Actualizado: 2026-12-21
 
 ## P0 — Fundación de datos (bloqueante)
 
-- [ ] **P0.1** Descargador de histórico: Binance Vision (klines 1h/1d spot, funding) + Fear & Greed
+- [x] **P0.1** Descargador de histórico: Binance Vision (klines 1h/1d spot, funding) + Fear & Greed
   - Criterio: 3 años de BTC/ETH/SOL/BNB, checksums verificados, manifest con filas y rangos.
-- [ ] **P0.2** Store local con `available_at` (cierre de vela) y verificación de integridad
+  - Descarga completa en curso; el smoke test de BTC (720 velas 1h + 30 diarias) pasó.
+- [x] **P0.2** Store local con `available_at` (cierre de vela) y verificación de integridad
   - Criterio: cada fila tiene `timestamp` y `available_at`; manifest con sha256 por dataset.
-- [ ] **P0.3** Tests del descargador (URLs, checksums, normalización de timestamps, merge)
+- [x] **P0.3** Tests del descargador (URLs, checksums, normalización de timestamps, merge)
   - Criterio: tests sin red en CI.
 
 ## P1 — Motor de evaluación honesto (bloqueante)
 
-- [ ] **P1.1** Backtest v2: fill en apertura siguiente, fees reales, slippage, funding
-- [ ] **P1.2** Walk-forward y métricas por régimen (bull/bear/lateral, vol alta/baja)
-- [ ] **P1.3** DSR + PBO + registro de trials (`research/trials.jsonl`)
-- [ ] **P1.4** Test estructural de lookahead (truncar futuro y verificar que la señal no cambie)
+- [x] **P1.1** Backtest v2: fill en apertura siguiente, fees reales, slippage, funding
+- [x] **P1.2** Walk-forward y métricas por régimen (bull/bear/lateral, vol alta/baja)
+- [x] **P1.3** DSR + PBO + registro de trials (`research/trials.jsonl`)
+- [x] **P1.4** Test estructural de lookahead (truncar futuro y verificar que la señal no cambie)
 
 ## P2 — Primera estrategia: TSMOM
 
-- [ ] **P2.1** TSMOM Donchian ensemble + volatility targeting
+- [x] **P2.1** TSMOM Donchian ensemble + volatility targeting (`research/strategies/tsmom.py`)
 - [ ] **P2.2** Benchmark vs buy-and-hold BTC y barrido de parámetros (plateau, no spike)
 - [ ] **P2.3** Veredicto registrado (promover / rechazar)
 
