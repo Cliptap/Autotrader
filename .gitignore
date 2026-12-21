@@ -32,3 +32,7 @@ Thumbs.db
 # Generated dashboard
 .opencode/knowledge/DASHBOARD.md
 
+
+# Historical data (research, regenerable)
+data/
+
