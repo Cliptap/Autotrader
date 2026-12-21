@@ -66,7 +66,7 @@ class TraderConfig:
     interval: str = "1d"
     lookbacks: tuple[int, ...] = (20, 40, 80)
     vol_window: int = 30
-    vol_target: float = 0.30
+    vol_target: float = 0.10
     max_weight: float = 0.5
     fee_rate: float = 0.001
     slippage: float = 0.0005
@@ -470,7 +470,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--slippage", type=float, default=0.0005)
     parser.add_argument("--stop-pct", type=float, default=8.0)
     parser.add_argument("--target-r", type=float, default=2.0)
-    parser.add_argument("--vol-target", type=float, default=0.30)
+    parser.add_argument("--vol-target", type=float, default=0.10)
     parser.add_argument("--max-weight", type=float, default=0.5)
     parser.add_argument("--dry-run", action="store_true")
     return parser

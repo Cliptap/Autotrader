@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -154,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     if args.record:
+        data_start = datetime.fromtimestamp(min(result.timeline) / 1000, tz=timezone.utc).date().isoformat()
+        data_end = datetime.fromtimestamp(max(result.timeline) / 1000, tz=timezone.utc).date().isoformat()
         record_trial(
             hypothesis=f"{args.strategy} on {','.join(symbols)} {args.interval}",
             params={
@@ -165,7 +168,14 @@ def main(argv: list[str] | None = None) -> int:
                 "vol_target": args.vol_target,
                 "max_weight": args.max_weight,
             },
-            data={"source": "binance_vision", "symbols": symbols, "interval": args.interval, "bars": len(result.timeline)},
+            data={
+                "source": "binance_vision",
+                "symbols": symbols,
+                "interval": args.interval,
+                "bars": len(result.timeline),
+                "start": data_start,
+                "end": data_end,
+            },
             result={
                 "sharpe_per_period": sr,
                 "sharpe_annual": metrics.get("sharpe"),

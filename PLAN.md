@@ -10,9 +10,12 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 - Fase actual: **P4.3 — forward test en paper (en curso)**
 - P0, P1, P2 y P3 completos. P4.1, P4.2 y P5.2 implementados.
-- Veredicto TSMOM: 1d pasa a forward test en paper (plateau, DSR máx 0,81 < 0,95);
-  1h rechazado (fees y rebalanceo se comen el edge).
-- Reporte: `research/reports/tsmom-2026-12-21.md`.
+- Veredicto TSMOM: 1d pasa a forward test en paper; 1h rechazado.
+- Histórico extendido a 2020-2026 (12 trials 1d): la configuración 20/40/80 con
+  vol target 0.10 cumple los gates de backtest del perfil lowfreq
+  (Sharpe 1.06, DD 7,73%, DSR 0,991). Defaults de `trader.py` y del replay
+  alineados a esa configuración.
+- Reportes: `research/reports/tsmom-2026-12-21.md` y `tsmom-2020-2026.md`.
 - Actualizado: 2026-12-21
 
 ## P0 — Fundación de datos (bloqueante)
@@ -35,7 +38,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 - [x] **P2.1** TSMOM Donchian ensemble + volatility targeting (`research/strategies/tsmom.py`)
 - [x] **P2.2** Benchmark vs buy-and-hold y barrido de parámetros (plateau en 1d: Sharpe 0,45–0,58; 1h rechazado)
-- [x] **P2.3** Veredicto registrado: 1d → forward test en paper (DSR máx 0,81 < 0,95, sin certificación para live); 1h rechazado
+- [x] **P2.3** Veredicto registrado: 1d → forward test en paper; 1h rechazado.
+  Con histórico 2020-2026, la config 20/40/80 vol 0.10 cumple backtest gates
+  lowfreq (Sharpe 1.06, DD 7,73%, DSR 0,991); la promoción a live sigue
+  condicionada al forward test del journal.
 
 ## P3 — Overlay de riesgo
 

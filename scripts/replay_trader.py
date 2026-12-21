@@ -47,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--interval", choices=("1h", "1d"), default="1d")
     parser.add_argument("--lookbacks", default="20,40,80")
     parser.add_argument("--vol-window", type=int, default=30)
-    parser.add_argument("--vol-target", type=float, default=0.30)
+    parser.add_argument("--vol-target", type=float, default=0.10)
     parser.add_argument("--max-weight", type=float, default=0.5)
     parser.add_argument("--stop-pct", type=float, default=8.0)
     parser.add_argument("--target-r", type=float, default=2.0)

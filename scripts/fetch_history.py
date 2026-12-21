@@ -369,6 +369,10 @@ def fetch_klines(
             continue
 
         # Monthly file not published yet (404): fall back to daily files.
+        # For a past month a missing monthly file means the symbol was not
+        # listed yet, so there is nothing to fetch day by day.
+        if month < datetime.now(timezone.utc).strftime("%Y-%m"):
+            continue
         for day in days_of_month(month, until=today):
             if not refresh and manifest.processed(key, day):
                 continue

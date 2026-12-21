@@ -62,6 +62,20 @@ THRESHOLDS = {
     "min_active_days": 20,
 }
 
+# Low-frequency strategies (e.g. daily trend following) cannot reach 50 trades
+# in four weeks. They use a smaller sample gate plus a Deflated Sharpe gate.
+LOW_FREQ_THRESHOLDS = {
+    "closed": 20,
+    "min_active_days": 28,
+    "min_dsr": 0.95,
+}
+
+
+def thresholds_for(profile: str = "standard") -> dict[str, float]:
+    if profile == "lowfreq":
+        return {**THRESHOLDS, **LOW_FREQ_THRESHOLDS}
+    return dict(THRESHOLDS)
+
 
 # ─── JOURNAL ──────────────────────────────────────────
 @dataclass
@@ -254,43 +268,55 @@ def compute_metrics(trades: list[Trade], start_equity: float = 100_000.0) -> Met
     )
 
 
-def verdict(metrics: Metrics) -> tuple[str, list[str]]:
+def verdict(
+    metrics: Metrics,
+    thresholds: dict[str, float] | None = None,
+    dsr: float | None = None,
+) -> tuple[str, list[str]]:
     """Return (verdict, reasons) following the promotion thresholds."""
+    th = thresholds or THRESHOLDS
     reasons: list[str] = []
-    if metrics.closed < THRESHOLDS["closed"]:
+    if metrics.closed < th["closed"]:
         return "insufficient_sample", [
-            f"{metrics.closed}/{THRESHOLDS['closed']} operaciones cerradas"
+            f"{metrics.closed}/{th['closed']} operaciones cerradas"
         ]
 
     promote_ok = True
-    if metrics.win_rate <= THRESHOLDS["win_rate"]:
+    if metrics.win_rate <= th["win_rate"]:
         promote_ok = False
-        reasons.append(f"win rate {metrics.win_rate:.1f}% <= {THRESHOLDS['win_rate']}%")
-    if metrics.profit_factor is not None and metrics.profit_factor <= THRESHOLDS["profit_factor"]:
+        reasons.append(f"win rate {metrics.win_rate:.1f}% <= {th['win_rate']}%")
+    if metrics.profit_factor is not None and metrics.profit_factor <= th["profit_factor"]:
         promote_ok = False
-        reasons.append(f"profit factor {metrics.profit_factor:.2f} <= {THRESHOLDS['profit_factor']}")
-    if metrics.max_drawdown_pct >= THRESHOLDS["max_drawdown"]:
+        reasons.append(f"profit factor {metrics.profit_factor:.2f} <= {th['profit_factor']}")
+    if metrics.max_drawdown_pct >= th["max_drawdown"]:
         promote_ok = False
-        reasons.append(f"drawdown {metrics.max_drawdown_pct:.1f}% >= {THRESHOLDS['max_drawdown']}%")
+        reasons.append(f"drawdown {metrics.max_drawdown_pct:.1f}% >= {th['max_drawdown']}%")
     if metrics.sharpe is None:
         promote_ok = False
         reasons.append("Sharpe no calculable todavía (faltan días con actividad)")
-    elif metrics.sharpe <= THRESHOLDS["sharpe"]:
+    elif metrics.sharpe <= th["sharpe"]:
         promote_ok = False
-        reasons.append(f"Sharpe {metrics.sharpe:.2f} <= {THRESHOLDS['sharpe']}")
-    if metrics.active_days < THRESHOLDS["min_active_days"]:
+        reasons.append(f"Sharpe {metrics.sharpe:.2f} <= {th['sharpe']}")
+    if metrics.active_days < th["min_active_days"]:
         promote_ok = False
         reasons.append(
-            f"{metrics.active_days} días con actividad < {THRESHOLDS['min_active_days']}"
+            f"{metrics.active_days} días con actividad < {th['min_active_days']}"
         )
+    if th.get("min_dsr") is not None:
+        if dsr is None:
+            promote_ok = False
+            reasons.append("DSR no informado: requerido para el perfil lowfreq")
+        elif dsr < th["min_dsr"]:
+            promote_ok = False
+            reasons.append(f"DSR {dsr:.3f} < {th['min_dsr']}")
 
     if promote_ok:
         return "promote", ["todas las métricas cumplen los umbrales"]
 
     if (
-        metrics.max_drawdown_pct >= THRESHOLDS["degrade_drawdown"]
-        or (metrics.profit_factor is not None and metrics.profit_factor < THRESHOLDS["degrade_profit_factor"])
-        or metrics.win_rate < THRESHOLDS["degrade_win_rate"]
+        metrics.max_drawdown_pct >= th["degrade_drawdown"]
+        or (metrics.profit_factor is not None and metrics.profit_factor < th["degrade_profit_factor"])
+        or metrics.win_rate < th["degrade_win_rate"]
     ):
         return "degrade", reasons
     return "hold", reasons
@@ -538,7 +564,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     metrics = compute_metrics(trades, start_equity=args.equity)
-    decision, reasons = verdict(metrics)
+    decision, reasons = verdict(metrics, thresholds=thresholds_for(args.profile), dsr=args.dsr)
     if args.json:
         payload = asdict(metrics)
         payload["verdict"] = decision
@@ -556,7 +582,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"aviso: sin journal utilizable ({exc}); se genera solo la cuenta", file=sys.stderr)
         metrics = compute_metrics([], start_equity=args.equity)
-    decision, reasons = verdict(metrics)
+    decision, reasons = verdict(metrics, thresholds=thresholds_for(args.profile), dsr=args.dsr)
 
     account = None if args.offline else fetch_account()
     prices: dict[tuple[str, str], float | None] = {}
@@ -593,6 +619,8 @@ def build_parser() -> argparse.ArgumentParser:
     report = sub.add_parser("report", help="métricas y veredicto")
     report.add_argument("--file", default=str(DEFAULT_JOURNAL))
     report.add_argument("--equity", type=float, default=100_000.0, help="equity inicial del journal")
+    report.add_argument("--profile", choices=("standard", "lowfreq"), default="standard")
+    report.add_argument("--dsr", type=float, default=None, help="DSR del backtest (requerido en lowfreq)")
     report.add_argument("--json", action="store_true")
     report.set_defaults(func=cmd_report)
 
@@ -604,6 +632,8 @@ def build_parser() -> argparse.ArgumentParser:
     dash.add_argument("--file", default=str(DEFAULT_JOURNAL))
     dash.add_argument("--out", default=None, help="ruta de salida (default: stdout)")
     dash.add_argument("--equity", type=float, default=100_000.0)
+    dash.add_argument("--profile", choices=("standard", "lowfreq"), default="standard")
+    dash.add_argument("--dsr", type=float, default=None)
     dash.add_argument("--offline", action="store_true", help="no consultar AI-Trader")
     dash.set_defaults(func=cmd_dashboard)
 

@@ -173,6 +173,21 @@ max_drawdown  = max(1 - equity / máximo_equity_previo)
 Si falta cualquier fila, no se promueve. No hay excepciones por "esta vez es
 distinto".
 
+### Perfil de baja frecuencia (trend following)
+
+Una estrategia que opera pocas veces (por ejemplo TSMOM diario, ~110 trades por
+año) no puede llegar a 50 trades en 4 semanas. Para ese caso:
+
+| Métrica | Umbral |
+| --- | --- |
+| Operaciones cerradas | ≥ 20 |
+| Días con actividad (forward) | ≥ 28 |
+| DSR del backtest walk-forward (con N trials) | ≥ 0.95 |
+| Win rate, profit factor, Sharpe, drawdown | iguales al perfil estándar |
+
+El DSR se toma del reporte de research con el conteo de trials registrado.
+Uso: `python scripts/metrics.py report --profile lowfreq --dsr <valor>`.
+
 ## Reglas de degradación
 
 Se baja de modo, sin discusión, cuando:

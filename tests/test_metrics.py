@@ -214,6 +214,20 @@ def test_verdict_hold_when_mixed(tmp_path):
     assert decision == "hold"
 
 
+def test_lowfreq_profile_requires_dsr_and_20_trades(tmp_path):
+    path = write_journal(tmp_path / "trades.csv", series(30, 26, 100, -50))
+    metrics = m.compute_metrics(m.load_trades(path), start_equity=100_000)
+    lowfreq = m.thresholds_for("lowfreq")
+    decision, reasons = m.verdict(metrics, thresholds=lowfreq, dsr=0.96)
+    assert decision == "promote", reasons
+    decision, _ = m.verdict(metrics, thresholds=lowfreq, dsr=0.90)
+    assert decision == "hold"
+    decision, _ = m.verdict(metrics, thresholds=lowfreq, dsr=None)
+    assert decision == "hold"
+    decision, _ = m.verdict(metrics)  # standard still needs 50
+    assert decision == "insufficient_sample"
+
+
 # ─── dashboard ────────────────────────────────────────
 def test_dashboard_offline_renders_sections():
     metrics = m.compute_metrics([], start_equity=100_000)
