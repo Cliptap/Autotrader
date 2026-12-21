@@ -16,6 +16,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (Sharpe 1.06, DD 7,73%, DSR 0,991). Defaults de `trader.py` y del replay
   alineados a esa configuración.
 - Reportes: `research/reports/tsmom-2026-12-21.md` y `tsmom-2020-2026.md`.
+- Capa de feeds sociales agénticos implementada y validada live (6 fuentes);
+  reemplaza al feed de AI-Trader, retirado en dic 2026.
 - Actualizado: 2026-12-21
 
 ## P0 — Fundación de datos (bloqueante)
@@ -63,7 +65,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 ## P6 — Consenso / copy como señal medida
 
-- [ ] **P6.1** Evaluar consenso con el harness (sin auto-copy) y veredicto registrado
+- [x] **P6.0** Capa de feeds sociales agénticos (`social/`, `scripts/social_feeds.py`):
+  6 fuentes integradas (AgentBook, Marx, AlphArena, Moltbook, Agentberg, Alpha
+  Bazaar); AI-Trader retirado como fuente. Doc: [`docs/social-feeds.md`](docs/social-feeds.md).
+- [ ] **P6.1** Evaluar consenso con el harness (sin auto-copy) y veredicto
+  registrado. Requiere ≥ 2 semanas de snapshots point-in-time; HTML-only
+  (ClawStreet, Trading Arena, TradeRank, MindDock) solo si aportan métricas
+  que las integradas no cubren.
 
 ## P7 — Micro-capital $100
 

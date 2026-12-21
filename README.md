@@ -144,8 +144,10 @@ Guía completa: [`docs/setup.md`](docs/setup.md).
 │   ├── reconcile.py           # paper ↔ venue ↔ journal, sin corregir nada
 │   ├── backtest.py            # replay de snapshots con la estrategia
 │   ├── retention.py           # compacta snapshots viejos
-│   └── exchange_profile.py    # límites, fees y validación por exchange
-├── tests/                     # tests del motor de riesgo y de métricas
+│   ├── exchange_profile.py    # límites, fees y validación por exchange
+│   └── social_feeds.py        # feeds sociales agénticos: sources, fetch, compare
+├── social/                    # modelos, providers y store de feeds sociales
+├── tests/                     # tests del motor de riesgo, métricas y feeds
 ├── mcp/ccxt/                  # MCP server de ejecución crypto (CCXT)
 ├── .opencode/
 │   ├── rules/trading-rules.md # política de riesgo que el agente debe seguir
@@ -202,6 +204,7 @@ Detalle: [`docs/risk-policy.md`](docs/risk-policy.md) y
 | [`docs/copytrading.md`](docs/copytrading.md) | Evaluar agentes, copiar y replicar |
 | [`docs/operations.md`](docs/operations.md) | Rutina diaria, revisión y respuesta a incidentes |
 | [`docs/scanner.md`](docs/scanner.md) | Lógica del scanner, cooldown y despliegue en Actions |
+| [`docs/social-feeds.md`](docs/social-feeds.md) | Feeds sociales agénticos: fuentes, fetch, almacenamiento y prioridad |
 | [`docs/retention.md`](docs/retention.md) | Compactación de snapshots sin perder lo necesario |
 | [`docs/multi-exchange.md`](docs/multi-exchange.md) | Normalizar mínimos, steps y fees por exchange |
 | [`docs/polymarket.md`](docs/polymarket.md) | Mercados binarios: discovery, edge y paper |
@@ -227,5 +230,7 @@ Detalle: [`docs/risk-policy.md`](docs/risk-policy.md) y
 - Normalización de órdenes por exchange (mínimos, step, tick, fees).
 - Polymarket: discovery, order book, edge/Kelly y paper en AI-Trader.
 - Tiempo real: relay WebSocket de precios y notificaciones hacia un bus local.
+- Feeds sociales agénticos (`social/` + `scripts/social_feeds.py`): seis
+  fuentes integradas y comparables; AI-Trader retirado como fuente (dic 2026).
 - Pendiente: ejecución real on-chain, swap/futuros y scanner en tiempo real.
   Ver [`docs/roadmap.md`](docs/roadmap.md).
