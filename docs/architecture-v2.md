@@ -231,17 +231,19 @@ docker-compose.yml
 
 ## 9. Plan de implementación
 
-| Fase | Entregable | Criterio de aceptación |
-| --- | --- | --- |
-| 0 | Descargador de histórico (klines 1h/1d, funding, F&G) + store parquet | 3 años de BTC/ETH/SOL/BNB descargados y verificados con checksum |
-| 1 | Motor de backtest v2: walk-forward, costos, DSR, PBO, regímenes | Reproduce un ejemplo conocido; test de lookahead pasa |
-| 2 | TSMOM Donchian ensemble + vol targeting vs buy-and-hold BTC | Reporte con DSR y PBO; decisión registrada en trials |
-| 3 | Overlay de riesgo (vol targeting + Kelly fraccional) en `position_size.py` | Tests unitarios; caps siguen aplicando |
-| 4 | Estrategia de consenso con journal y métricas | 50 trades paper registrados y veredicto de `metrics.py` |
-| 5 | Agente investigador diario (ficha + backtest + revisión) | Una hipótesis evaluada por semana con veredicto |
-| 6 | Docker compose core + research + agent | Core corre 72 h sin caerse; agente sin claves reales |
-| 7 | Strategy runner autónomo (`trader.py`) con PaperVenue + CCXT/Alpaca y planes de stop automáticos | 4 semanas operando sin intervención en paper/sandbox; reconcile limpio |
-| 8 | Micro-capital $100 | Solo si fase 7 cumple los criterios de promoción |
+Cada fase depende de la anterior. El TODO activo vive en [`PLAN.md`](../PLAN.md);
+no se avanza de fase sin cumplir su criterio de salida.
+
+| Fase | Entregable | Depende de | Criterio de aceptación |
+| --- | --- | --- | --- |
+| 0 | Descargador de histórico (klines 1h/1d, funding, F&G) + store con `available_at` | — | 3 años de BTC/ETH/SOL/BNB descargados, checksums verificados, manifest |
+| 1 | Motor de backtest v2: walk-forward, costos, DSR, PBO, regímenes, registro de trials | 0 | Reproduce un ejemplo conocido; test de lookahead pasa |
+| 2 | TSMOM Donchian ensemble + vol targeting vs buy-and-hold BTC | 1 | Reporte con DSR y PBO; veredicto registrado en trials |
+| 3 | Overlay de riesgo (vol targeting + Kelly fraccional + breakers) en `position_size.py` | 2 | Tests unitarios; caps siguen aplicando |
+| 4 | Strategy runner autónomo (`trader.py`) con `PaperVenue` + CCXT/Alpaca, planes de stop y scheduler | 3 | 4 semanas operando sin intervención en paper/sandbox; reconcile limpio |
+| 5 | Agente supervisor headless (ficha + backtest + revisión diaria) | 4 | Una hipótesis evaluada por semana con veredicto |
+| 6 | Consenso / copy como señal medida (no auto-copy) | 1 | Reporte con costos y veredicto; sin auto-copy |
+| 7 | Micro-capital $100 | 4, 5 | Solo si se cumplen los criterios de promoción |
 
 ## 10. Ejecución autónoma (sin operador)
 
