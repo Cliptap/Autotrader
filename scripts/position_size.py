@@ -104,6 +104,32 @@ def size_position(
     )
 
 
+def vol_target_weight(vol_annual_pct: float, target_pct: float = 30.0, max_weight: float = 0.5) -> float:
+    """Exposure fraction from volatility targeting: min(target / vol, cap)."""
+    if vol_annual_pct <= 0:
+        return 0.0
+    return min(target_pct / vol_annual_pct, max_weight)
+
+
+def fractional_kelly(
+    win_rate: float,
+    payoff_ratio: float,
+    fraction: float = 0.5,
+    max_weight: float = 0.10,
+) -> float:
+    """Fraction of equity to allocate from a fractional Kelly criterion.
+
+    Kelly is a ceiling: the result is capped by ``max_weight`` (default 10%,
+    the position limit in the risk policy).
+    """
+    if payoff_ratio <= 0:
+        raise ValueError("payoff_ratio debe ser mayor que cero")
+    if not 0 <= win_rate <= 1:
+        raise ValueError("win_rate debe estar entre 0 y 1")
+    kelly = (win_rate * payoff_ratio - (1 - win_rate)) / payoff_ratio
+    return max(0.0, min(kelly * fraction, max_weight))
+
+
 def render(result: Sizing) -> str:
     lines = [
         f"Equity            ${result.equity:,.2f}",
@@ -123,6 +149,41 @@ def render(result: Sizing) -> str:
     return "\n".join(lines)
 
 
+def apply_overlays(result: Sizing, args: argparse.Namespace) -> dict:
+    """Shrink the position with volatility targeting and/or fractional Kelly."""
+    overlays: dict = {}
+    if args.vol is not None:
+        weight = vol_target_weight(args.vol, args.vol_target, args.max_weight)
+        qty = result.equity * weight / result.entry
+        overlays["vol_weight"] = round(weight, 4)
+        overlays["vol_qty"] = round(qty, 8)
+        if qty < result.qty:
+            result.qty = round(qty, 8)
+            result.notional = round(result.qty * result.entry, 2)
+            result.notional_pct = round(result.notional / result.equity * 100, 2)
+            overlays["vol_applied"] = True
+        else:
+            overlays["vol_applied"] = False
+    if args.win_rate is not None:
+        weight = fractional_kelly(
+            args.win_rate,
+            args.payoff,
+            args.kelly_fraction,
+            args.max_position_pct / 100,
+        )
+        qty = result.equity * weight / result.entry
+        overlays["kelly_weight"] = round(weight, 4)
+        overlays["kelly_qty"] = round(qty, 8)
+        if qty < result.qty:
+            result.qty = round(qty, 8)
+            result.notional = round(result.qty * result.entry, 2)
+            result.notional_pct = round(result.notional / result.equity * 100, 2)
+            overlays["kelly_applied"] = True
+        else:
+            overlays["kelly_applied"] = False
+    return overlays
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Calcula tamaño de posición según riesgo.")
     parser.add_argument("--equity", type=float, required=True, help="capital total en USD")
@@ -132,6 +193,12 @@ def main() -> int:
     parser.add_argument("--target", type=float, default=None)
     parser.add_argument("--side", choices=("long", "short"), default="long")
     parser.add_argument("--max-position-pct", type=float, default=10.0)
+    parser.add_argument("--vol", type=float, default=None, help="volatilidad anual (%), para vol targeting")
+    parser.add_argument("--vol-target", type=float, default=30.0, help="volatilidad anual objetivo (%)")
+    parser.add_argument("--max-weight", type=float, default=0.5, help="peso máximo por activo")
+    parser.add_argument("--win-rate", type=float, default=None, help="win rate (0-1), para Kelly fraccional")
+    parser.add_argument("--payoff", type=float, default=2.0, help="relación ganancia/pérdida (R)")
+    parser.add_argument("--kelly-fraction", type=float, default=0.5)
     parser.add_argument("--json", action="store_true", help="salida JSON")
     args = parser.parse_args()
 
@@ -145,11 +212,17 @@ def main() -> int:
             side=args.side,
             max_position_pct=args.max_position_pct,
         )
+        overlays = apply_overlays(result, args)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    print(json.dumps(asdict(result), indent=2) if args.json else render(result))
+    if args.json:
+        print(json.dumps({**asdict(result), "overlays": overlays}, indent=2))
+    else:
+        print(render(result))
+        for key, value in overlays.items():
+            print(f"overlay {key:<14} {value}")
     if result.rr is not None and result.rr < MIN_RR:
         return 2
     return 0
