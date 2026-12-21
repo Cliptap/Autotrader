@@ -114,8 +114,15 @@ Para que el agente lo revise sin abrir la TUI, correrlo por cron con
 `opencode run` (un proceso por día, no cada 5 minutos):
 
 ```bash
-opencode run "Lee .opencode/commands/daily-review.md y ejecutalo: genera el brief diario, revisa breakers, posiciones y veredicto, y escribe el handoff."
+python scripts/daily_brief.py
+python scripts/agent_run.py --command daily-review          # log en state/agent_runs/
+python scripts/agent_run.py --command research-hypothesis   # loop de investigación
 ```
+
+`agent_run.py` ejecuta `opencode run --command <nombre>`, guarda stdout/stderr
+en `state/agent_runs/` y devuelve el exit code. Los comandos disponibles están en
+`.opencode/commands/`: `daily-review` (supervisión, sin órdenes) y
+`research-hypothesis` (ficha → backtest → revisión adversarial → veredicto).
 
 El agente no recibe claves de ejecución real: solo lee y escribe markdown.
 
