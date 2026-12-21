@@ -8,9 +8,9 @@ import events
 def test_append_and_read_roundtrip(tmp_path):
     path = tmp_path / "events.jsonl"
     events.append_event("binance", "book_ticker", path=path, symbol="BTC/USDT", bid=100.0)
-    events.append_event("ai-trader", "message", path=path, symbol="ETH")
+    events.append_event("social", "post", path=path, symbol="ETH")
     stored = events.read_events(path, limit=10)
-    assert [event["source"] for event in stored] == ["binance", "ai-trader"]
+    assert [event["source"] for event in stored] == ["binance", "social"]
     assert stored[0]["symbol"] == "BTC/USDT"
     assert stored[0]["ts"].endswith("+00:00")
 

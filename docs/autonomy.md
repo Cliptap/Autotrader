@@ -10,7 +10,6 @@ qué corre, cómo programarlo, cómo se avisa y cómo se frena.
 | `trader.py` | Cierre de vela (1h o 1d) | Evalúa TSMOM, rebalancea, abre/cierra y escribe journal |
 | `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
 | `reconcile.py` | Diario | Compara planes, venue, paper y journal |
-| `collector.py` | Cada 5 min | Snapshots de mercado + heartbeat |
 | `social_feeds.py fetch` | Cada hora | Snapshots de feeds sociales agénticos (`data/social/`) |
 | Agente OpenCode | Diario / a demanda | Investiga, revisa, escribe handoff |
 

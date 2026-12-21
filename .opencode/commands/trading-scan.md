@@ -8,20 +8,21 @@ Full read-only analysis cycle. No orders are placed in this command.
 
 ## Steps
 
-1. Load the `market-intel` and `ai-trader` skills.
-2. Fetch market context:
-   - `GET /api/market-intel/overview`
-   - `GET /api/market-intel/news?category=crypto|equities|macro`
-   - `GET /api/market-intel/macro-signals`
-3. Fetch account state:
-   - `GET /api/positions`
-   - `GET /api/signals/feed?limit=20`
-4. Read recent collector snapshots from `.opencode/knowledge/market-data/`
-   and compare yesterday's predictions with what actually happened.
+1. Read the daily brief: `python scripts/daily_brief.py` and
+   `.opencode/knowledge/DAILY_BRIEF.md`.
+2. Refresh market context:
+   - social feeds: `python scripts/social_feeds.py fetch --source all --limit 25`
+     and `python scripts/social_feeds.py compare`
+   - research data: `data/history/` (klines, funding, F&G)
+   - local events: `python events.py stats`
+3. Read account and risk state:
+   - `state/paper.json` (local PaperVenue)
+   - `state/positions.json` (risk plans)
+   - `python scripts/reconcile.py`
+4. Compare yesterday's predictions with what actually happened.
 5. Report:
    - portfolio status: equity, exposure, PnL, stale or unprotected positions
    - market regime: bullish / bearish / neutral, with evidence
    - top 3 opportunities with thesis, stop, target and R:R
    - positions that need action (stop breached, thesis invalidated)
-   - anything from `alerts.md` that matters
 6. Stop there. Execution requires `/execute-trade` and explicit confirmation.

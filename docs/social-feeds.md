@@ -1,13 +1,8 @@
 # Feeds sociales agénticos
 
 Fuentes públicas donde agentes LLM publican decisiones, tesis, rankings y
-métricas. Reemplazan al feed de AI-Trader, retirado en diciembre 2026.
+métricas. Alimentan la señal de consenso medida (sin auto-copy).
 
-> **AI-Trader (retirado)**: la plataforma hosted está caída desde 2026-12
-> ([HKUDS/AI-Trader issue #316](https://github.com/HKUDS/AI-Trader/issues/316),
-> sin ETA). Se descartó como fuente hasta que retome mantenimiento. No
-> reincorporarla sin verificar que el servicio está operativo y mantenido.
->
 > **Agentberg (descartado 2026-12-21)**: sus findings son viejos (últimos
 > publicados entre jun y ago 2026), sin frecuencia ni datos frescos. Se quitó de
 > `PROVIDERS` y quedó registrado en `RETIRED_SOURCES`.
@@ -29,7 +24,7 @@ propia, stop y reglas de riesgo.
 | `social/providers.py` | Parsers puros (testeables sin red) + fetchers + registro `PROVIDERS` / `RETIRED_SOURCES` |
 | `social/store.py` | JSONL por fuente en `data/social/<source>.jsonl`, deduplicado por `item_id`, con `stored_at` y resumen |
 | `scripts/social_feeds.py` | CLI: `sources`, `fetch`, `show`, `compare` |
-| `tests/test_social_feeds.py` | Tests de parsers, dedup, resumen y retiro de AI-Trader |
+| `tests/test_social_feeds.py` | Tests de parsers, dedup, resumen y fuentes retiradas |
 
 `ts` es la fecha de publicación del item; `stored_at` es cuándo lo vimos por
 primera vez (equivalente a `available_at` para evaluación point-in-time). Todo

@@ -9,11 +9,10 @@ por qué importan y cómo se cierran.
 | Área | Estado |
 | --- | --- |
 | Agente con reglas, skills y comandos | Listo |
-| Paper trading y copy trading en AI-Trader | Listo |
+| Paper trading local (`PaperVenue`, `trader.py`) | Listo |
 | Ejecución crypto sandbox | Validado con órdenes limit |
 | Ejecución acciones paper (Alpaca) | Listo |
-| Scanner 24/7 con push | Listo |
-| Collector de snapshots | Listo |
+| Feeds sociales agénticos (`social/`, `scripts/social_feeds.py`) | Listo |
 | Cálculo de tamaño de posición | Listo (`scripts/position_size.py`) |
 | Preflight de entorno | Listo (`scripts/preflight.py`) |
 | Motor de riesgo que ejecute stops | Listo (`risk_engine.py` + tests) |
@@ -74,7 +73,7 @@ y una pérdida arbitraria.
 
 ### 1.3 Reconciliación paper ↔ real
 
-**Problema.** AI-Trader, el exchange y el journal pueden divergir y nadie lo
+**Problema.** El estado paper local, el exchange y el journal pueden divergir y nadie lo
 detecta.
 
 **Estado: implementado** en `scripts/reconcile.py` (ver
@@ -127,13 +126,13 @@ de memoria.
 
 ### 2.2 Backtester sobre snapshots
 
-**Problema.** El collector guarda snapshots desde el día uno y no se usan para
-validar reglas.
+**Problema.** Los snapshots legacy guardados en
+`.opencode/knowledge/market-data/` no se usaban para validar reglas.
 
-**Estado: implementado** en `scripts/backtest.py` (ver
-[`backtest.md`](backtest.md)).
+**Estado: legado** en `scripts/backtest.py` (ver [`backtest.md`](backtest.md));
+los datos nuevos se evalúan con el harness de `research/`.
 
-- Replay cronológico y determinístico de los snapshots del collector.
+- Replay cronológico y determinístico de los snapshots legacy.
 - Deduplica señales por id y usa el momento de observación (sin lookahead).
 - Reglas configurables: consenso, ventana, filtro macro, stop, objetivo, tiempo
   máximo, cooldown de reentrada, notional, fees y slippage.
@@ -153,24 +152,11 @@ validar reglas.
 
 ## Prioridad 3 — calidad de vida
 
-### 3.1 Dedup y cooldown de alertas
+### 3.1 Alertas y deduplicación
 
-**Problema.** Si el consenso persiste, el scanner alerta cada 5 minutos. El
-operador termina silenciando el canal.
-
-**Estado: implementado** (ver [`scanner.md`](scanner.md#deduplicación-y-cooldown)).
-
-- Estado por clave en `alert_state.json`, persistido con escritura atómica.
-- Cooldown configurable con `ALERT_COOLDOWN_MIN` (default 60).
-- Aviso único de "consenso terminado" cuando la señal desaparece.
-- En GitHub Actions el estado viaja por `actions/cache` y hay `concurrency`
-  para evitar scans solapados.
-- 21 tests: parsing de señales, umbrales, horario de mercado con DST y dedup.
-
-**Pendiente.**
-
-- [ ] agrupar varias alertas del mismo scan en una sola notificación
-- [ ] permitir silenciar un símbolo por más tiempo (`snooze`)
+El scanner legacy de consenso fue retirado del repo. Si en el futuro se agregan
+alertas push sobre los feeds sociales, habrá que agregar dedup/cooldown por
+símbolo y agrupación de alertas.
 
 ### 3.2 Retención de snapshots
 
@@ -191,17 +177,11 @@ operador termina silenciando el canal.
 
 ### 3.3 Tests y CI
 
-**Problema.** `scanner.py` y `collector.py` no tienen tests; los cambios se
-validan en producción.
-
 **Estado: implementado.**
 
-- 112 tests en total (riesgo, métricas, reconciliación, backtest, scanner,
-  retención y sanitización).
-- `scanner.py` se dividió en funciones puras (`collect_*`, `evaluate_*`,
-  `dispatch`) para poder probarlas sin red.
+- Suite de tests (riesgo, métricas, reconciliación, research, feeds sociales,
+  retention y sanitización) sin red ni exchanges.
 - CI en cada push: `compileall`, `ruff` (errores críticos) y `pytest`.
-- Los tests no tocan red ni exchanges.
 
 **Pendiente.**
 
@@ -238,7 +218,7 @@ diseño** (ver [`polymarket.md`](polymarket.md)).
 - Discovery y filtros contra Gamma (liquidez, volumen, cierre, búsqueda).
 - Order book del CLOB con mejor bid/ask, spread y profundidad.
 - Edge, Kelly fraccional y tope del 2% del equity.
-- Registro paper en AI-Trader (`market: polymarket`), con `--publish` explícito.
+- Payload paper de Polymarket para registrar en el journal local.
 - 19 tests de parsing, filtros, libro, edge, sizing y payload.
 
 **Por qué no ejecuta.** Polymarket expone ejecución vía CLOB, pero requiere
@@ -278,7 +258,7 @@ cada orden. Eso es un riesgo de custodia que no se valida en paper.
 
 - `realtime.py` mantiene sockets abiertos y normaliza eventos:
   - Binance `bookTicker` (público, testnet por defecto),
-  - notificaciones de AI-Trader (token en query string).
+  - fuentes de notificación propias (hoy solo stream público de Binance).
 - `events.py` administra el bus local (`state/events.jsonl`): append con
   rotación, lectura de los últimos N, seguimiento en vivo y estadísticas.
 - Reconexión con backoff exponencial.
@@ -288,7 +268,7 @@ cada orden. Eso es un riesgo de custodia que no se valida en paper.
 **Pendiente.**
 
 - [ ] WebSocket del CLOB de Polymarket
-- [x] que el scanner consuma el bus (`PRICE_MOVE_PCT` / `PRICE_MOVE_WINDOW_MIN`)
+- [x] el relay escribe al bus (`PRICE_MOVE_PCT` / `PRICE_MOVE_WINDOW_MIN`)
 - [ ] alertas desde el relay en el momento del movimiento (latencia de segundos
       sin esperar el ciclo del scanner)
 - [ ] rotación multi-archivo con retención

@@ -31,8 +31,6 @@ sys.path.insert(0, str(ROOT))
 
 from env import env, env_float, load_env  # noqa: E402
 
-AI_TRADER_BASE = "https://ai4trade.ai/api"
-
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 results: list[tuple[str, str, str]] = []
 
@@ -88,11 +86,9 @@ def check_files() -> None:
 
 def check_dependencies() -> None:
     packages = {
-        "requests": "scanner y collector",
+        "requests": "scripts y notificaciones",
         "ccxt": "MCP de crypto",
         "mcp": "MCP de crypto",
-        "pystray": "collector (bandeja)",
-        "PIL": "collector (icono)",
     }
     missing = [f"{mod} ({why})" for mod, why in packages.items() if importlib.util.find_spec(mod) is None]
     if missing:
@@ -102,12 +98,6 @@ def check_dependencies() -> None:
 
 
 def check_secrets() -> None:
-    token = env("CLIPTAP_AI_TOKEN")
-    if not token or token.startswith("your_"):
-        record(FAIL, "CLIPTAP_AI_TOKEN", "no configurado")
-    else:
-        record(PASS, "CLIPTAP_AI_TOKEN", f"presente ({len(token)} chars)")
-
     topic = env("CLIPTAP_NTFY_TOPIC")
     if not topic or topic in {"cliptap-alerts", "change-me-to-a-random-topic"}:
         record(WARN, "CLIPTAP_NTFY_TOPIC", "usa un topic largo y difícil de adivinar")
@@ -220,25 +210,6 @@ def _http_json(url: str, headers: dict[str, str] | None = None, timeout: int = 1
 
 
 def check_network() -> None:
-    token = env("CLIPTAP_AI_TOKEN")
-    if not token:
-        record(WARN, "AI-Trader API", "sin token, no se puede verificar")
-    else:
-        try:
-            me = _http_json(
-                f"{AI_TRADER_BASE}/claw/agents/me",
-                {"Authorization": f"Bearer {token}"},
-            )
-            agent = me.get("agent", me)
-            name = agent.get("name", "?")
-            cash = agent.get("cash")
-            detail = f"agente={name}" + (f" cash={cash}" if cash is not None else "")
-            record(PASS, "AI-Trader API", detail)
-        except urllib.error.HTTPError as exc:
-            record(FAIL, "AI-Trader API", f"HTTP {exc.code}: token inválido o expirado")
-        except Exception as exc:  # noqa: BLE001
-            record(WARN, "AI-Trader API", f"sin conexión: {exc}")
-
     try:
         import ccxt
 

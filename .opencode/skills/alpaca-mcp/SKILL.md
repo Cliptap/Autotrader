@@ -1,6 +1,6 @@
 ---
 name: alpaca-mcp
-description: Alpaca Markets official MCP server. Trade US stocks, ETFs, crypto, and options. Paper trading by default with live gated behind ALPACA_PAPER_TRADE=false. 60+ tools across 13 toolsets. Use ONLY after paper-trade validation in AI-Trader.
+description: Alpaca Markets official MCP server. Trade US stocks, ETFs, crypto, and options. Paper trading by default with live gated behind ALPACA_PAPER_TRADE=false. 60+ tools across 13 toolsets. Use ONLY after paper validation in the local journal.
 ---
 
 # Alpaca MCP — US Stock & ETF Execution
@@ -85,7 +85,7 @@ Orders placed outside market hours will queue for the next open.
 
 ```
 1. Research: get_stock_latest_quote("AAPL"), get_stock_bars(...), get_news(...)
-2. Paper-trade in AI-Trader (POST /api/signals/realtime)
+2. Paper-trade locally (PaperVenue / journal state/trades.csv)
 3. Validate strategy (3+ profitable paper trades)
 4. If validated → replicate via mcp__alpaca__place_stock_order()
 5. Monitor with get_all_positions() + get_orders()
@@ -114,7 +114,7 @@ For fractional shares use fractional qty (e.g., `qty=0.25`).
 | Live mode | Requires `ALPACA_PAPER_TRADE=false` + live API keys |
 | Toolset filtering | Only 7/13 toolsets enabled |
 
-**IMPORTANT:** Never call place_stock_order before the paper-trade equivalent is published in AI-Trader.
+**IMPORTANT:** Never call place_stock_order before the paper-trade equivalent is registered in the local journal.
 
 ## Supported Assets
 

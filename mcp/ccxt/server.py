@@ -586,7 +586,7 @@ PRE-TRADE SAFETY GATES (5 layers):
   5. Order dedup (rejects identical orders within {DEDUP_WINDOW_SEC}s)
 
 THIS SERVER IS FOR CRYPTO EXCHANGE EXECUTION ONLY.
-AI-Trader (ai4trade.ai) remains the paper-trading and social layer.
+Paper trading uses the local PaperVenue in trader.py.
 Never mix signals between the two systems.
 """,
 )

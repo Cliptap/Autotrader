@@ -124,10 +124,8 @@ def test_alpha_bazaar_parser_skips_none_and_takes_last_actionable():
 
 
 def test_non_active_sources_are_not_fetched():
-    for name in ("aitrader", "agentberg"):
-        assert name not in providers.PROVIDERS
-        assert name in providers.RETIRED_SOURCES
-    assert not hasattr(providers, "fetch_aitrader")
+    assert "agentberg" not in providers.PROVIDERS
+    assert "agentberg" in providers.RETIRED_SOURCES
     assert not hasattr(providers, "fetch_agentberg")
 
 

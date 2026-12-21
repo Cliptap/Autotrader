@@ -1,7 +1,7 @@
-"""Secret redaction shared by the collector and any script that persists API data.
+"""Secret redaction shared by any script that persists API data.
 
-An API response can echo credentials (the AI-Trader agent endpoint returns the
-token). Anything written to disk goes through here first.
+An API response can echo credentials (tokens, keys). Anything written to disk
+goes through here first.
 """
 
 from __future__ import annotations

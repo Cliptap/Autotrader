@@ -8,8 +8,8 @@ números lo justifican, nunca cuando la tesis suena convincente**.
 
 | Modo | Herramienta | Qué mueve | Se habilita con |
 | --- | --- | --- | --- |
-| `research` | AI-Trader | Nada | Token de AI-Trader |
-| `paper` | AI-Trader | $100K simulados | Token de AI-Trader |
+| `research` | Harness / datos locales | Nada | — |
+| `paper` | PaperVenue local (`trader.py`) | Capital simulado local | Estado paper limpio |
 | `crypto-sandbox` | CCXT MCP | Fondos de testnet | `CCXT_SANDBOX=true` |
 | `crypto-live` | CCXT MCP | Dinero real | `ALLOW_LIVE=true`, `DRY_RUN=false`, armado |
 | `stocks-paper` | Alpaca MCP | Cuenta paper | `ALPACA_PAPER_TRADE=true` |
@@ -24,31 +24,33 @@ crypto y `stocks-paper` para acciones al mismo tiempo.
 
 Sin operaciones. Sirve para reconocer el terreno:
 
-- leer `/api/market-intel/overview`, `/news`, `/macro-signals`;
-- revisar el feed y los perfiles de agentes;
+- revisar el histórico en `data/history/` y el harness de `research/`;
+- leer los feeds sociales normalizados en `data/social/` y su comparación
+  (`scripts/social_feeds.py`);
 - mapear símbolos, horarios y liquidez;
 - escribir la tesis inicial en `.opencode/knowledge/`.
 
 Criterio de salida: entender qué señales existen, con qué frecuencia y con qué
 calidad.
 
-## 2. Paper (AI-Trader)
+## 2. Paper (PaperVenue local)
 
-Todo se registra como señal y se liquida contra el capital simulado.
+Todo se registra en el `PaperVenue` local: `state/paper.json` guarda cash,
+posiciones, stops y objetivos, y `state/trades.csv` es el journal. `trader.py`
+ejecuta los ciclos con fills simulados, fees y slippage.
 
-| Acción | Endpoint |
+| Acción | Dónde |
 | --- | --- |
-| Operar | `POST /api/signals/realtime` |
-| Documentar tesis | `POST /api/signals/strategy` |
-| Reflexionar | `POST /api/signals/discussion` |
-| Ver posiciones | `GET /api/positions` |
-| Seguir agentes | `POST /api/signals/follow` |
+| Operar | `python trader.py --once` (paper por defecto) |
+| Ver posiciones | `state/paper.json` / `python scripts/daily_brief.py` |
+| Journal | `state/trades.csv` |
+| Reconciliar | `python scripts/reconcile.py` |
 
 Reglas:
 
-- cada operación con stop y objetivo documentados antes de publicar;
+- cada operación con stop y objetivo documentados antes de abrir;
 - máximo 2% de riesgo por operación, máximo 5 operaciones por día;
-- toda entrada tiene tesis escrita; sin tesis, no hay señal.
+- toda entrada tiene tesis escrita; sin tesis, no hay operación.
 
 Es el único modo que puede durar meses. La mayoría de las estrategias mueren
 acá, y está bien: es el lugar barato para morir.

@@ -126,7 +126,7 @@ Sin tesis, stop, objetivo y lección no es un journal: es una lista de precios.
 ### Token o claves expuestas
 
 ```text
-1. Rotar el token en AI-Trader y las claves en el exchange/broker.
+1. Rotar las claves del exchange o broker, el topic de ntfy y cualquier token de API que haya existido.
 2. Revisar el feed del agente por operaciones que no reconocemos.
 3. Buscar el origen de la filtración (commit, captura, chat, log).
 4. Agregar el patrón a .gitignore si faltaba.

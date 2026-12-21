@@ -10,7 +10,7 @@ Sources:
     venue     CCXT balances / Alpaca positions  the real book
     journal   state/trades.csv          what actually got recorded
 
-AI-Trader was retired in 2026-12 and is no longer consulted.
+The paper book is the local PaperVenue in state/paper.json.
 
 Usage:
     python scripts/reconcile.py

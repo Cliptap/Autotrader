@@ -1,11 +1,11 @@
 ---
 name: ccxt-mcp
-description: Crypto exchange execution via CCXT unified API. Place real orders, check balances, monitor positions. Safety-first: sandbox by default, live must be armed. 8 pre-trade gates + idempotency + rate limiting. Use ONLY after paper-trade validation in AI-Trader.
+description: Crypto exchange execution via CCXT unified API. Place real orders, check balances, monitor positions. Safety-first: sandbox by default, live must be armed. 8 pre-trade gates + idempotency + rate limiting. Use ONLY after paper validation in the local journal.
 ---
 
 # CCXT MCP — Crypto Exchange Execution
 
-Executes spot trades on crypto exchanges via the CCXT unified API (100+ exchanges supported). This is the **execution layer** — AI-Trader remains the paper-trading and social layer.
+Executes spot trades on crypto exchanges via the CCXT unified API (100+ exchanges supported). This is the **execution layer** - paper trading lives in the local PaperVenue (`state/paper.json`) and journal (`state/trades.csv`).
 
 ## Safety Posture
 
@@ -139,7 +139,7 @@ mcp__ccxt__create_order("ETH/USDT", "buy", 0.01, 3100.00)  # limit buy
 mcp__ccxt__create_order("BTC/USDT", "sell", 0.001)          # market sell
 ```
 
-**IMPORTANT:** Never call this tool before the paper-trade equivalent is published in AI-Trader.
+**IMPORTANT:** Never call this tool before the paper-trade equivalent is registered in the local journal.
 
 ---
 
@@ -178,7 +178,7 @@ Recent order history. Returns `id`, `symbol`, `side`, `quantity`, `price`, `cost
 ## Execution Protocol (MUST FOLLOW)
 
 ```
-1. Paper trade in AI-Trader (POST /api/signals/realtime)
+1. Register the paper trade in the local journal (state/trades.csv)
 2. Wait for paper PnL validation (3+ profitable trades on strategy)
 3. Run CCXT MCP in SANDBOX testnet → place test orders, verify gates
 4. When ready for LIVE:

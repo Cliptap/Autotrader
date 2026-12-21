@@ -52,26 +52,15 @@ problemas de redondeo de decimales. Validar compuertas con limit.
 | No aparecen noticias | Toolset `news` no habilitado | Revisar `ALPACA_TOOLSETS` |
 | Fracción rechazada | El activo no admite fracciones | Usar cantidad entera |
 
-## Scanner
+## Feeds sociales y tareas programadas
 
 | Síntoma | Causa | Solución |
 | --- | --- | --- |
-| `CLIPTAP_AI_TOKEN no configurado` | Falta la variable | Exportarla o cargar el secreto en Actions |
 | No llegan notificaciones | Topic distinto o app sin suscripción | Probar con `curl -d test https://ntfy.sh/<topic>` |
-| Corre pero nunca alerta | Umbrales altos o agentes inactivos | Revisar `MIN_BUY_CONSENSUS` y el feed |
-| `401` en todas las llamadas | Token inválido o rotado | Regenerar y actualizar el secreto |
-| Alertas repetidas cada 5 min | Estado de dedup perdido o cooldown 0 | Revisar `alert_state.json` y `ALERT_COOLDOWN_MIN` |
-| Alerta que no se repite aunque el consenso sigue | Cooldown activo | Esperar; es el comportamiento esperado |
-| Actions no se ejecuta | Cron deshabilitado por inactividad del repo | Ejecutar `workflow_dispatch`; en repos inactivos GitHub pausa los schedules |
-
-## Collector
-
-| Síntoma | Causa | Solución |
-| --- | --- | --- |
-| No abre la ventana/bandeja | Falta `pystray` o `pillow` | `pip install -r requirements.txt` |
-| Se cierra al iniciar | Token ausente o inválido | Revisar `.env` y logs |
-| No guarda snapshots | Permisos de escritura en `.opencode/knowledge/` | Verificar ruta y espacio en disco |
-| Estado corrupto | Cierre abrupto | El collector escribe atómico; si quedó un `.tmp`, borrarlo |
+| Una fuente social falla | API pública caída o cambiada | `python scripts/social_feeds.py sources`; el resto sigue funcionando |
+| Una tarea programada no corre | PC apagada o tarea deshabilitada | Revisar Task Scheduler: `Get-ScheduledTask -TaskName "Autotrader*"` |
+| `trader.py` no hace nada | Sin señal de la estrategia | Normal: espera el breakout; mirar `state/trader_run.log` |
+| `reconcile.py` falla | Estado local incompleto o incoherente | Revisar `--markdown` y resolver con evidencia antes de operar |
 
 ## Windows
 

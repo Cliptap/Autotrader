@@ -1,7 +1,7 @@
 # Reconciliación paper ↔ real
 
 Cuatro registros cuentan la misma historia y, tarde o temprano, dejan de
-coincidir: los planes del motor de riesgo, la cuenta paper de AI-Trader, la
+coincidir: los planes del motor de riesgo, la cuenta paper local, la
 cuenta real en el venue y el journal. La reconciliación encuentra la diferencia
 antes de que la diferencia encuentre al operador.
 
@@ -17,7 +17,7 @@ descuadre es una decisión, no un script.
 | Venue | CCXT (saldos) / Alpaca (posiciones) | El libro real |
 | Journal | `state/trades.csv` | Lo que quedó registrado |
 
-AI-Trader (retirado en 2026-12) ya no se consulta: el libro paper es local.
+El libro paper es local (`state/paper.json`); no hay fuentes remotas para esa capa.
 
 ## Qué compara
 

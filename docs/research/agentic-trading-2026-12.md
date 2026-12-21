@@ -62,7 +62,7 @@ de trials.
 | [FinMem](https://github.com/pipiku915/FinMem-LLM-StockTrading) | Memoria por capas + perfil | Su retorno reportado se invirtió a −22% bajo re-evaluación con costos. |
 | [FinAgent](https://github.com/effective-p/FinAgent) | Agente multimodal con memoria y reflexión | Resultados no reproducidos de forma independiente. |
 | [FinCon](https://github.com/The-FinAI/FinCon) | Estructura manager–analista con refuerzo verbal | Evidencia limitada a ventanas cortas. |
-| [AI-Trader (HKUDS)](https://github.com/HKUDS/AI-Trader) | Plataforma agent-native con copy-trading y paper trading | Es la plataforma que ya usamos. |
+| [AI-Trader (HKUDS)](https://github.com/HKUDS/AI-Trader) | Plataforma agent-native con copy-trading y paper trading | Retirada del entorno (dic 2026) por caída del servicio hosted; referencia histórica. |
 | [Vibe-Trading](https://github.com/HKUDS/Vibe-Trading) | Agente personal con memoria y shadow account | Patrón útil: paper antes de real. |
 | [ai-hedge-fund](https://github.com/virattt/ai-hedge-fund) | Agentes con personajes de inversores | Educativo, no evidencia. |
 | [NautilusTrader](https://github.com/nautechsystems/nautilus_trader) | Motor event-driven Rust/Python, backtest y live con el mismo código | Candidato si pasamos a ejecución seria. |

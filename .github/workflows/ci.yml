@@ -45,12 +45,12 @@ jobs:
           print("opencode.jsonc.example OK")
           PY
 
-  scanner:
-    name: Scanner syntax
+  core:
+    name: Core syntax
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m py_compile scanner.py collector.py env.py
+      - run: python -m py_compile env.py trader.py risk_engine.py events.py realtime.py

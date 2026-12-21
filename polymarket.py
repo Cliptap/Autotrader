@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Polymarket research and paper execution.
+"""Polymarket research: market discovery, order book, edge and sizing.
 
 Reads market metadata and order books from Polymarket's public APIs, computes
-implied probability and edge, and publishes paper positions to AI-Trader.
+implied probability and edge, and builds a paper payload for the journal.
 
 Real execution is intentionally NOT implemented here: it needs a funded Polygon
 wallet, USDC allowances and signed CLOB orders (py-clob-client). See
@@ -12,7 +12,7 @@ Usage:
     python polymarket.py markets --query "fed" --min-liquidity 5000
     python polymarket.py book --slug will-btc-be-above-120k-on-june-30 --outcome Yes
     python polymarket.py bet --slug <slug> --outcome Yes --prob 0.62 --equity 1000
-    python polymarket.py bet --slug <slug> --outcome Yes --prob 0.62 --size 50 --publish
+    python polymarket.py bet --slug <slug> --outcome Yes --prob 0.62 --size 50
 """
 
 from __future__ import annotations
@@ -31,11 +31,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from env import env, load_env  # noqa: E402
+from env import load_env  # noqa: E402
 
 GAMMA_URL = "https://gamma-api.polymarket.com/markets"
 CLOB_URL = "https://clob.polymarket.com"
-AI_TRADER_URL = "https://ai4trade.ai/api/signals/realtime"
 USER_AGENT = "autotrader-polymarket/1.0"
 
 # Polymarket charges no trading fee on standard markets today. Keep the knob so
@@ -238,7 +237,7 @@ def stake(
 
 
 def paper_payload(market: Market, outcome: Outcome, price: float, size_usd: float) -> dict[str, Any]:
-    """AI-Trader paper signal for a Polymarket outcome."""
+    """Paper bet payload for a Polymarket outcome."""
     if price <= 0:
         raise ValueError("precio inválido")
     qty = size_usd / price
@@ -283,25 +282,6 @@ def fetch_market(slug: str) -> Market | None:
 
 def fetch_book(token_id: str) -> dict[str, Any]:
     return _get(f"{CLOB_URL}/book?token_id={urllib.parse.quote(token_id)}")
-
-
-def publish_paper(payload: dict[str, Any]) -> dict[str, Any]:
-    token = env("CLIPTAP_AI_TOKEN")
-    if not token:
-        raise SystemExit("CLIPTAP_AI_TOKEN no configurado: no se puede publicar en AI-Trader")
-    body = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(
-        AI_TRADER_URL,
-        data=body,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-            "User-Agent": USER_AGENT,
-        },
-    )
-    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
-        return json.loads(response.read().decode("utf-8"))
 
 
 # ─── CLI ──────────────────────────────────────────────
@@ -424,12 +404,6 @@ def cmd_bet(args: argparse.Namespace) -> int:
             print(f"  stake ${size:,.2f} ({sizing['stake_pct']:.2f}% del equity)"
                   + (" [tope de riesgo]" if sizing["capped"] else ""))
         print(f"  shares {payload['quantity']}")
-
-    if args.publish:
-        response = publish_paper(payload)
-        print(f"publicado en AI-Trader: {response.get('signal_id') or response}")
-    else:
-        print("(paper) Agregá --publish para registrarlo en AI-Trader.")
     return 0
 
 
@@ -461,7 +435,6 @@ def build_parser() -> argparse.ArgumentParser:
     bet.add_argument("--max-pct", type=float, default=2.0)
     bet.add_argument("--kelly-fraction", type=float, default=0.5)
     bet.add_argument("--size", type=float, default=None, help="stake fijo en USD")
-    bet.add_argument("--publish", action="store_true")
     bet.add_argument("--json", action="store_true")
     bet.set_defaults(func=cmd_bet)
 

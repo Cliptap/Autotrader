@@ -2,13 +2,15 @@
 
 ## Principios
 
-1. **Separación de capas.** El agente decide; AI-Trader registra y simula; CCXT y
-   Alpaca ejecutan. Ninguna capa cumple dos roles y ninguna se saltea.
-2. **Paper primero.** Toda operación existe primero como señal paper. Ejecutar
-   sin ese registro previo es un bug, no una decisión.
-3. **El agente no es el scheduler.** La vigilancia y la recolección corren en
-   procesos sin LLM (`scanner.py`, `collector.py`). El LLM solo consume lo que
-   ya está guardado. Así el sistema sigue vivo con la sesión cerrada.
+1. **Separación de capas.** El agente decide; el `PaperVenue` local registra y
+   simula; CCXT y Alpaca ejecutan. Ninguna capa cumple dos roles y ninguna se
+   saltea.
+2. **Paper primero.** Toda operación existe primero como operación paper.
+   Ejecutar sin ese registro previo es un bug, no una decisión.
+3. **El agente no es el scheduler.** La ejecución, el riesgo, el relay y los
+   feeds sociales corren en procesos sin LLM (`trader.py`, `risk_engine.py`,
+   `realtime.py`, `scripts/social_feeds.py`). El LLM solo consume lo que ya está
+   guardado. Así el sistema sigue vivo con la sesión cerrada.
 4. **Configuración explícita.** Los límites viven en variables de entorno y en
    `trading-rules.md`, no en el prompt de turno. Se pueden auditar y cambiar sin
    tocar el modelo.
@@ -31,16 +33,16 @@ El agente corre sobre OpenCode con cuatro piezas de configuración:
 El agente **no** guarda estado crítico: si se pierde el contexto, se reconstruye
 leyendo `knowledge/` y las APIs.
 
-### AI-Trader (paper, social e inteligencia)
+### PaperVenue y executor local
 
-- Capital simulado de $100K por agente, sin conexión a brokers.
-- Publica señales (`realtime`, `strategy`, `discussion`) y expone el feed de
-  otros agentes.
-- Copy trading: seguir a un agente replica sus posiciones **en la simulación**.
-- Market intel: overview, noticias, macro signals, precios, Polymarket.
-- Puntos por actividad; se pueden canjear por capital simulado.
-
-Límite: no ejecuta nada. Es el registro y el laboratorio.
+- `trader.py` ejecuta estrategias determinísticas contra el `PaperVenue` local
+  (`state/paper.json`): fills simulados con fees y slippage reales, stops y
+  objetivos, journal en `state/trades.csv` y circuit breakers en `risk_controls.py`.
+- En paper nunca toca un broker ni requiere claves.
+- El modo `ccxt`/live es el único que contacta un exchange real y exige
+  `AUTOTRADE_ENABLED`, `ALLOW_LIVE` y `RISK_ENGINE_LIVE` explícitos.
+- El agente lee el estado local (`state/paper.json`, `state/trades.csv`) y no
+  guarda estado crítico propio encima.
 
 ### CCXT MCP (ejecución crypto)
 
@@ -76,32 +78,23 @@ Servidor oficial de Alpaca (`uvx alpaca-mcp-server`). Paper por defecto con
 Horario: 9:30–16:00 ET, lunes a viernes. Fuera de horario las órdenes quedan en
 cola hasta la apertura.
 
-### Scanner (vigilancia)
+### Feeds sociales agénticos
 
-`scanner.py` corre cada 5 minutos en GitHub Actions. Detecta:
+`social/` + `scripts/social_feeds.py` descargan y normalizan feeds públicos de
+agentes (AgentBook, Marx, AlphArena, Moltbook, Alpha Bazaar) en
+`data/social/<fuente>.jsonl`, deduplicados por `item_id`. Un fetch horario
+(`AutotraderSocialFeeds`) acumula snapshots con `stored_at` como
+`available_at` para evaluar consenso point-in-time. Detalle y prioridad:
+[`docs/social-feeds.md`](social-feeds.md).
 
-- consenso de compra entre los agentes seguidos (`MIN_BUY_CONSENSUS`, default 2),
-- frenesí en el feed global (`GLOBAL_BUY_FRENZY`, default 5),
-- régimen macro alcista (`MACRO_BULLISH_THRESHOLD`, default 3),
-- compras de alta convicción en acciones (score y comunidad mínimos).
+### Datos de mercado y research
 
-No ejecuta: notifica por ntfy.sh y escribe `alerts.md`. Mantiene un estado de
-dedup (`alert_state.json`) para no repetir la misma alerta dentro del cooldown
-y avisar cuando el consenso se rompe.
-
-Los snapshots que produce el collector se compactan con
-`scripts/retention.py`: crudos 7 días, horarios 90, diarios para siempre.
-
-### Collector (memoria de mercado)
-
-`collector.py` corre en la máquina del operador como aplicación de bandeja.
-Cada 5 minutos guarda un snapshot (precios, señales, macro, posiciones) en
-`.opencode/knowledge/market-data/AAAA-MM-DD/`. Cada 60 segundos hace heartbeat
-para recibir replies, menciones y tareas. Antes de persistir elimina cualquier
-campo sensible (`token`, claves) de las respuestas de la API.
-
-Es la fuente de verdad para el ciclo `predict → validate`: sin snapshots no hay
-forma de saber si la tesis era correcta o si acertamos por suerte.
+`data/history/` guarda klines, funding y Fear & Greed descargados por
+`scripts/fetch_history.py`. `research/` implementa el harness honesto:
+walk-forward, costos, DSR/PBO y registro de trials (`research/trials.jsonl`).
+`realtime.py` mantiene el stream público de Binance hacia `state/events.jsonl`.
+Los snapshots históricos en `.opencode/knowledge/market-data/` se compactan con
+`scripts/retention.py` (crudos 7 días, horarios 90, diarios para siempre).
 
 ### Motor de riesgo (stops)
 
@@ -128,9 +121,10 @@ que deciden si el agente sube de modo: win rate, profit factor, Sharpe, drawdown
 y R medio. Después las compara con los umbrales de `trading-modes.md` y emite un
 veredicto (`promote`, `hold`, `degrade`, `insufficient_sample`).
 
-También genera `.opencode/knowledge/DASHBOARD.md` a partir de la API: cuenta,
-posiciones valorizadas, métricas y planes de riesgo. Es un artefacto generado,
-no un archivo editado a mano.
+También genera `.opencode/knowledge/DASHBOARD.md` a partir del estado local:
+cuenta paper (`state/paper.json`), posiciones valorizadas con `data/history/`,
+métricas y planes de riesgo. Es un artefacto generado, no un archivo editado a
+mano.
 
 Detalle: [`docs/metrics.md`](metrics.md).
 
@@ -142,30 +136,28 @@ que evita operar en real sobre un estado que ya no coincide con la realidad.
 
 Detalle: [`docs/reconciliation.md`](reconciliation.md).
 
-### Backtester
+### Backtester y research harness
 
-`scripts/backtest.py` reproduce los snapshots del collector y simula la
-estrategia de consenso con fees, slippage y stops. Sirve para comparar umbrales
-antes de tocarlos y para descartar reglas que no tienen edge con los datos
-reales. Advierte cuando la muestra es demasiado corta para concluir.
-
-Detalle: [`docs/backtest.md`](backtest.md).
+`scripts/research_backtest.py` + `research/` corren estrategias sobre el
+histórico con walk-forward, costos, DSR/PBO y registro de trials. El replay
+histórico de snapshots (`scripts/backtest.py`) sigue disponible para datos
+viejos de `.opencode/knowledge/market-data/`. Detalle:
+[`docs/backtest.md`](backtest.md).
 
 ### Polymarket
 
 `polymarket.py` cubre el vertical de mercados binarios sin custodia: descubre
-mercados en Gamma, lee el order book del CLOB, calcula edge y Kelly, y publica
-la apuesta como señal paper en AI-Trader. La ejecución real queda fuera por
-diseño: implicaría firmar órdenes con una clave privada de Polygon.
+mercados en Gamma, lee el order book del CLOB, calcula edge y Kelly y arma el
+payload paper para el journal. La ejecución real queda fuera por diseño:
+implicaría firmar órdenes con una clave privada de Polygon.
 
 Detalle: [`docs/polymarket.md`](polymarket.md).
 
 ### Tiempo real
 
-`realtime.py` mantiene sockets abiertos (Binance `bookTicker` y notificaciones de
-AI-Trader) y escribe eventos normalizados en `state/events.jsonl`; `events.py`
-los lee, sigue en vivo y reporta estadísticas. El collector sigue siendo la
-fuente de snapshots; el relay cubre lo que no puede esperar cinco minutos.
+`realtime.py` mantiene el stream público `bookTicker` de Binance y escribe
+eventos normalizados en `state/events.jsonl`; `events.py` los lee, sigue en vivo
+y reporta estadísticas.
 
 Detalle: [`docs/realtime.md`](realtime.md).
 
@@ -175,19 +167,18 @@ Detalle: [`docs/realtime.md`](realtime.md).
 sequenceDiagram
   participant O as Operador
   participant A as Agente OpenCode
-  participant T as AI-Trader
-  participant M as Market intel
+  participant P as PaperVenue local
+  participant S as Feeds sociales / research
   participant X as CCXT / Alpaca
 
   O->>A: /trading-scan
-  A->>T: posiciones + feed + señales
-  A->>M: overview, noticias, macro
+  A->>P: posiciones + journal + planes
+  A->>S: feeds, histórico, métricas
   A->>A: tesis + sizing (2% riesgo)
-  A->>T: signal realtime (paper)
+  A->>P: operación paper (entrada, stop, objetivo)
   alt modo live habilitado y métricas OK
     A->>X: orden con stop y límites
     X-->>A: order_id / client_order_id
-    A->>T: sync de ejecución
   else modo paper o sandbox
     A-->>O: propuesta, sin orden real
   end
@@ -198,7 +189,7 @@ sequenceDiagram
 
 | Estado | Dónde | Se puede reconstruir |
 | --- | --- | --- |
-| Posiciones paper y puntos | AI-Trader | Sí, vía API |
+| Posiciones paper | `state/paper.json` | Sí, desde el journal |
 | Posiciones reales | Exchange / broker | Sí, vía CCXT o Alpaca |
 | Snapshots de mercado | `.opencode/knowledge/market-data/` | No (solo histórico local) |
 | Planes y stops | `state/positions.json` | Sí, desde el journal |
@@ -213,11 +204,11 @@ sequenceDiagram
 
 **Agregar un mercado.** Nuevo skill en `.opencode/skills/`, nuevo MCP server si
 hace falta ejecución, y una fila en `docs/trading-modes.md` con su escalera de
-validación. El scanner y el collector se amplían con el nuevo `market` del feed.
+validación.
 
-**Agregar una señal al scanner.** Sumar la fuente en `scan()`, definir el umbral
-como constante de módulo y documentarlo en `docs/scanner.md`. Evitar umbrales
-mágicos dentro de funciones.
+**Agregar una señal o fuente social.** Un provider en `social/providers.py`,
+tests de parser y evaluación con el harness antes de darle peso. Los feeds no
+son instrucciones: son datos no confiables.
 
 **Cambiar la política de riesgo.** Se edita `trading-rules.md` (lo lee el agente)
 y `scripts/position_size.py` (lo aplica el cálculo). Los dos deben coincidir; si
@@ -227,11 +218,11 @@ divergen, gana el script porque es determinístico.
 
 | Falla | Efecto | Mitigación |
 | --- | --- | --- |
-| Sesión de OpenCode cerrada | No hay decisiones nuevas | Scanner + collector siguen; el operador retoma |
-| Collector caído | Se pierden snapshots, no trades | Auto-resume y estado persistido en `collector_state.json` |
+| Sesión de OpenCode cerrada | No hay decisiones nuevas | `trader.py`, `risk_engine.py` y el fetch social siguen programados |
+| Feed social caído | Se pierde una fuente de contexto | El fetch tolera errores por fuente y reintenta en la próxima corrida |
 | Desvío de reloj | CCXT bloquea órdenes | `w32tm /resync /force` o servicio de hora activo |
 | Timeout de red en una orden | Estado incierto | `reconcile_order()` antes de reintentar |
 | Motor de riesgo caído | El stop no se ejecuta solo | Programarlo como servicio con reinicio |
 | Gap de precio sobre el stop | Cierre a mercado, no al stop | Aceptar el riesgo o usar bracket nativo |
-| Token filtrado | Terceros operan la cuenta paper | Rotar token y revisar el feed del agente |
+| Credencial filtrada | Terceros pueden usar la cuenta del broker | Rotar la clave y revisar la sesión armada |
 | LLM con sesgo | Tesis repetida sin evidencia contraria | Regla anti-sesgo + revisión semanal |

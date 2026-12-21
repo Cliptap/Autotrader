@@ -12,7 +12,6 @@ Usage:
     python scripts/metrics.py report
     python scripts/metrics.py report --json
     python scripts/metrics.py dashboard --out .opencode/knowledge/DASHBOARD.md
-    python scripts/metrics.py dashboard --offline
 
 Verdicts follow docs/trading-modes.md:
 
@@ -33,7 +32,6 @@ import csv
 import json
 import math
 import sys
-import urllib.request
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,11 +40,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from env import env, load_env  # noqa: E402
+from env import load_env  # noqa: E402
 
 DEFAULT_JOURNAL = ROOT / "state" / "trades.csv"
+DEFAULT_PAPER = ROOT / "state" / "paper.json"
+DEFAULT_DATA = ROOT / "data" / "history"
 DEFAULT_DASHBOARD = ROOT / ".opencode" / "knowledge" / "DASHBOARD.md"
-AI_TRADER_BASE = "https://ai4trade.ai/api"
 
 REQUIRED_COLUMNS = ("id", "closed_at", "side", "qty", "entry", "exit")
 
@@ -354,36 +353,29 @@ def render_report(metrics: Metrics, decision: str, reasons: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _http_json(path: str, headers: dict[str, str] | None = None) -> Any:
-    request = urllib.request.Request(f"{AI_TRADER_BASE}{path}", headers=headers or {})
-    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
-        return json.loads(response.read().decode("utf-8"))
-
-
-def fetch_account() -> dict[str, Any] | None:
-    token = env("CLIPTAP_AI_TOKEN")
-    if not token:
+def load_paper_state(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
         return None
-    headers = {"Authorization": f"Bearer {token}"}
     try:
-        me = _http_json("/claw/agents/me", headers)
-        positions = _http_json("/positions", headers)
-    except Exception:  # noqa: BLE001 - dashboard must render even offline
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
-    return {"me": me, "positions": positions}
+    return data if isinstance(data, dict) else None
 
 
-def fetch_price(symbol: str, market: str) -> float | None:
-    token = env("CLIPTAP_AI_TOKEN")
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    try:
-        data = _http_json(f"/price?symbol={symbol}&market={market}", headers)
-    except Exception:  # noqa: BLE001
+def latest_close(data_dir: Path, symbol: str, interval: str = "1d") -> float | None:
+    base = symbol.replace("/", "").upper()
+    path = Path(data_dir) / "klines" / "spot" / base / f"{interval}.csv"
+    if not path.is_file():
         return None
-    price = data.get("price") if isinstance(data, dict) else None
+    lines = path.read_text(encoding="utf-8").strip().splitlines()
+    if len(lines) < 2:
+        return None
+    columns = lines[0].split(",")
     try:
-        return float(price)
-    except (TypeError, ValueError):
+        index = columns.index("close")
+        return float(lines[-1].split(",")[index])
+    except (ValueError, IndexError):
         return None
 
 
@@ -391,9 +383,9 @@ def render_dashboard(
     metrics: Metrics,
     decision: str,
     reasons: list[str],
-    account: dict[str, Any] | None,
+    paper: dict[str, Any] | None,
     plans: list[dict[str, Any]],
-    prices: dict[tuple[str, str], float | None] | None = None,
+    prices: dict[str, float | None] | None = None,
     now: datetime | None = None,
 ) -> str:
     prices = prices or {}
@@ -404,65 +396,74 @@ def render_dashboard(
         "",
         f"Última actualización: {stamp}",
         "",
-        "## Cuenta",
+        "## Cuenta paper",
         "",
     ]
 
-    if account:
-        me = account["me"]
-        positions = account["positions"].get("positions", [])
-        cash = float(account["positions"].get("cash") or me.get("cash") or 0)
+    if paper:
+        positions = paper.get("positions") or {}
+        cash = float(paper.get("cash") or 0)
         unrealized = 0.0
         unpriced = 0
-        for position in positions:
-            price = prices.get((position["symbol"], position["market"]))
+        for symbol, position in positions.items():
+            price = prices.get(symbol)
+            qty = float(position.get("qty") or 0)
+            entry = float(position.get("entry_price") or 0)
+            mark = price if price is not None else entry
             if price is None:
                 unpriced += 1
-                continue
-            qty = float(position.get("quantity") or 0)
-            entry = float(position.get("entry_price") or 0)
-            unrealized += (price - entry) * qty if position.get("side") != "short" else (entry - price) * qty
-        equity = cash + unrealized
+            unrealized += (mark - entry) * qty
+        equity = cash + sum(
+            float(position.get("qty") or 0)
+            * (
+                prices[symbol]
+                if prices.get(symbol) is not None
+                else float(position.get("entry_price") or 0)
+            )
+            for symbol, position in positions.items()
+        )
 
         lines += [
             "| Campo | Valor |",
             "| --- | --- |",
-            f"| Agente | {me.get('name', '?')} ({me.get('id', '?')}) |",
             f"| Cash | {fmt_money(cash)} |",
             f"| PnL no realizado | {fmt_money(unrealized)} |",
             f"| Equity estimada | {fmt_money(equity)} |",
-            f"| Puntos | {me.get('points', '?')} |",
+            f"| Actualizado | {paper.get('updated_at', '?')} |",
             "",
             "## Posiciones abiertas",
             "",
         ]
         if positions:
             lines += [
-                "| Activo | Mercado | Lado | Cantidad | Entrada | Precio | PnL | Origen |",
-                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+                "| Activo | Cantidad | Entrada | Precio | PnL | Stop | Objetivo |",
+                "| --- | --- | --- | --- | --- | --- | --- |",
             ]
-            for position in positions:
-                price = prices.get((position["symbol"], position["market"]))
-                qty = float(position.get("quantity") or 0)
+            for symbol, position in positions.items():
+                price = prices.get(symbol)
+                qty = float(position.get("qty") or 0)
                 entry = float(position.get("entry_price") or 0)
                 if price is None:
                     pnl_text = "sin precio"
                 else:
-                    pnl = (price - entry) * qty if position.get("side") != "short" else (entry - price) * qty
+                    pnl = (price - entry) * qty
                     pnl_text = f"{fmt_money(pnl)} ({pnl / (entry * qty) * 100:+.1f}%)" if entry * qty else fmt_money(pnl)
+                stop = position.get("stop")
+                target = position.get("target")
                 lines.append(
-                    f"| {position['symbol']} | {position['market']} | {position.get('side', 'long')} | "
-                    f"{qty:g} | ${entry:,.6g} | {'—' if price is None else f'${price:,.6g}'} | "
-                    f"{pnl_text} | {position.get('source', 'self')} |"
+                    f"| {symbol} | {qty:g} | ${entry:,.6g} | "
+                    f"{'—' if price is None else f'${price:,.6g}'} | {pnl_text} | "
+                    f"{'—' if stop is None else f'${float(stop):,.6g}'} | "
+                    f"{'—' if target is None else f'${float(target):,.6g}'} |"
                 )
             if unpriced:
                 lines.append("")
-                lines.append(f"_{unpriced} posiciones sin precio disponible: no se incluyen en la equity._")
+                lines.append(f"_{unpriced} posiciones sin precio disponible: se valoran a la entrada._")
         else:
             lines.append("Sin posiciones abiertas.")
     else:
         lines += [
-            "_Sin acceso a AI-Trader en esta ejecución (modo offline o token ausente)._",
+            "_Sin cuenta paper local (`state/paper.json`)._",
             "",
         ]
 
@@ -584,18 +585,17 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
         metrics = compute_metrics([], start_equity=args.equity)
     decision, reasons = verdict(metrics, thresholds=thresholds_for(args.profile), dsr=args.dsr)
 
-    account = None if args.offline else fetch_account()
-    prices: dict[tuple[str, str], float | None] = {}
-    if account:
-        for position in account["positions"].get("positions", []):
-            key = (position["symbol"], position["market"])
-            prices[key] = fetch_price(*key)
+    paper = load_paper_state(Path(args.state))
+    prices: dict[str, float | None] = {}
+    if paper:
+        for symbol in paper.get("positions") or {}:
+            prices[symbol] = latest_close(Path(args.data), symbol)
 
     content = render_dashboard(
         metrics,
         decision,
         reasons,
-        account,
+        paper,
         load_open_plans(),
         prices,
     )
@@ -634,7 +634,8 @@ def build_parser() -> argparse.ArgumentParser:
     dash.add_argument("--equity", type=float, default=100_000.0)
     dash.add_argument("--profile", choices=("standard", "lowfreq"), default="standard")
     dash.add_argument("--dsr", type=float, default=None)
-    dash.add_argument("--offline", action="store_true", help="no consultar AI-Trader")
+    dash.add_argument("--state", default=str(DEFAULT_PAPER), help="estado de la cuenta paper local")
+    dash.add_argument("--data", default=str(DEFAULT_DATA), help="datos para valorizar posiciones")
     dash.set_defaults(func=cmd_dashboard)
 
     return parser

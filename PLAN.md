@@ -16,8 +16,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (Sharpe 1.06, DD 7,73%, DSR 0,991). Defaults de `trader.py` y del replay
   alineados a esa configuración.
 - Reportes: `research/reports/tsmom-2026-12-21.md` y `tsmom-2020-2026.md`.
-- Capa de feeds sociales agénticos implementada y validada live (5 fuentes);
-  reemplaza al feed de AI-Trader, retirado en dic 2026.
+- Capa de feeds sociales agénticos implementada y validada live (5 fuentes).
 - P6.1 evaluado sobre Alpha Bazaar y **rechazado** (neto -7.50% vs SPY -4.40%,
   Sharpe -1.54 vs -0.84, DD 17.33%, DSR 0.156; trial `t-66555d56`).
   Reporte: `research/reports/p6-consensus-alpha-bazaar-2026-12-21.md`.
@@ -78,7 +77,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 - [x] **P6.0** Capa de feeds sociales agénticos (`social/`, `scripts/social_feeds.py`):
   5 fuentes integradas (AgentBook, Marx, AlphArena, Moltbook, Alpha Bazaar);
-  AI-Trader retirado y Agentberg descartado por datos estancados.
+  Agentberg descartado por datos estancados.
   Doc: [`docs/social-feeds.md`](docs/social-feeds.md).
 - [x] **P6.1** Evaluar consenso con el harness (sin auto-copy) y veredicto
   registrado → **rechazado** sobre Alpha Bazaar (2026-10-14 → 2026-12-21,

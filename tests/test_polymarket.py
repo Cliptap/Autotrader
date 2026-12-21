@@ -176,7 +176,7 @@ def test_stake_is_zero_without_edge():
 
 
 # ─── paper payload ────────────────────────────────────
-def test_paper_payload_matches_ai_trader_contract():
+def test_paper_payload_builds_full_bet_record():
     market = pm.parse_market(raw_market())
     outcome = market.token_for("Chiefs")
     payload = pm.paper_payload(market, outcome, price=0.40, size_usd=20)

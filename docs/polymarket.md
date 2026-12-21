@@ -12,7 +12,7 @@ está equivocado sobre un evento.
 | Descubrir y filtrar mercados (Gamma API) | Listo |
 | Order book y probabilidad implícita (CLOB) | Listo |
 | Edge, Kelly y tamaño de apuesta | Listo |
-| Registro paper en AI-Trader | Listo |
+| Payload paper para el journal | Listo |
 | Ejecución real (CLOB con wallet) | **No incluida** (ver abajo) |
 
 ## Descubrimiento
@@ -60,7 +60,6 @@ Chiefs vs. Bills
   EV por share +0.0500 · ROI +12.50% · Kelly 8.33%
   stake $20.00 (2.00% del equity) [tope de riesgo]
   shares 50.0
-(paper) Agregá --publish para registrarlo en AI-Trader.
 ```
 
 Matemática:
@@ -79,13 +78,9 @@ asume que tu probabilidad es exacta, y no lo es. El tope del 2% del equity
 
 Con `--size` se fija el stake y se saltea el cálculo.
 
-## Registro paper
+## Payload paper
 
-```bash
-python polymarket.py bet ... --publish
-```
-
-Publica en AI-Trader:
+`polymarket.py bet` devuelve el payload paper para una apuesta simulada:
 
 ```json
 {
@@ -100,9 +95,9 @@ Publica en AI-Trader:
 }
 ```
 
-AI-Trader liquida la posición simulada; el dashboard y las métricas la levantan
-como cualquier otra. Sin `--publish` el comando solo calcula: es la opción
-segura para explorar.
+Si decidís tomar la posición paper, registrala en el journal
+(`state/trades.csv`). El comando por sí solo solo calcula: no envía órdenes ni
+publica en ningún servicio.
 
 ## Por qué no hay ejecución real
 
@@ -125,7 +120,7 @@ más grave— que una API key de exchange.
 **Decisión:** la ejecución real queda fuera de este repositorio hasta que exista
 un diseño de custodia explícito (hardware wallet o firmante separado), límites
 por mercado y una prueba end-to-end en la testnet de Polygon. Mientras tanto, el
-flujo es: investigar acá, registrar paper en AI-Trader, y ejecutar a mano si el
+flujo es: investigar acá, registrar paper en el journal, y ejecutar a mano si el
 operador lo decide.
 
 ## Riesgos propios de Polymarket

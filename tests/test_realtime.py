@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 import realtime as rt
 
 
@@ -74,38 +72,3 @@ def test_parse_book_ticker_rejects_noise():
     assert rt.parse_book_ticker({"e": "ping"}) is None
     assert rt.parse_book_ticker("no json") is None
     assert rt.parse_book_ticker({"s": "BTCUSDT", "b": "x", "a": "2"}) is None
-
-
-# ─── ai-trader parsing ────────────────────────────────
-def test_parse_ai_trader_message():
-    raw = json.dumps({"type": "reply", "data": {"symbol": "BTC", "content": "hola"}})
-    event = rt.parse_ai_trader(raw)
-    assert event["source"] == "ai-trader"
-    assert event["type"] == "reply"
-    assert event["symbol"] == "BTC"
-    assert event["payload"]["data"]["content"] == "hola"
-
-
-def test_parse_ai_trader_redacts_tokens():
-    raw = json.dumps({"type": "auth", "token": "super-secret", "data": {}})
-    event = rt.parse_ai_trader(raw)
-    assert event["payload"]["token"] == "<redacted>"
-
-
-def test_parse_ai_trader_tolerates_plain_text():
-    event = rt.parse_ai_trader("hola")
-    assert event["type"] == "text"
-    assert event["payload"] == "hola"
-
-
-def test_ai_trader_url_includes_token_and_agent(monkeypatch):
-    values = {"CLIPTAP_AI_TOKEN": "abc", "CLIPTAP_AGENT_ID": "42"}
-    monkeypatch.setattr(rt, "env", lambda name, default="": values.get(name, default))
-    url = rt.ai_trader_url()
-    assert url == "wss://ai4trade.ai/ws/notify/42?token=abc"
-
-
-def test_ai_trader_url_requires_token(monkeypatch):
-    monkeypatch.setattr(rt, "env", lambda name, default="": default)
-    with pytest.raises(SystemExit):
-        rt.ai_trader_url()

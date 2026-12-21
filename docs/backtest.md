@@ -1,8 +1,8 @@
 # Backtester
 
-`scripts/backtest.py` reproduce los snapshots del collector en orden
-cronológico y simula la estrategia de consenso: qué habría comprado, cuándo
-habría salido y cuánto habría costado.
+`scripts/backtest.py` reproduce snapshots legacy en orden cronológico y simula
+la estrategia de consenso: qué habría comprado, cuándo habría salido y cuánto
+habría costado.
 
 No predice el futuro. Sirve para dos cosas concretas: descartar reglas que no
 funcionan con los datos que ya tenés, y comparar variantes antes de arriesgar
@@ -10,7 +10,7 @@ capital.
 
 ## Entrada
 
-Los snapshots que escribe `collector.py` en
+Snapshots legacy en
 `.opencode/knowledge/market-data/AAAA-MM-DD/snapshot_HHMMSS.json`:
 
 | Campo | Uso |

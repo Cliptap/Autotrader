@@ -6,17 +6,17 @@ en vez de improvisar cada vez.
 
 ## Fases
 
-### 1. Collect (script)
+### 1. Collect (scripts)
 
-`collector.py` guarda cada 5 minutos un snapshot con:
+Los datos se guardan sin LLM:
 
-- precios de los símbolos seguidos,
-- señales del feed,
-- régimen macro y sentimiento,
-- posiciones y balances.
+- `scripts/fetch_history.py` descarga klines, funding y F&G a `data/history/`;
+- `scripts/social_feeds.py fetch` guarda feeds sociales en `data/social/` con
+  `stored_at` para evaluación point-in-time;
+- `realtime.py` escribe el stream público de Binance en `state/events.jsonl`.
 
-Cada 60 segundos hace heartbeat para recibir replies, menciones y tareas.
-Todo queda en `.opencode/knowledge/market-data/AAAA-MM-DD/`.
+Los snapshots legacy de `.opencode/knowledge/market-data/` siguen disponibles
+para replay histórico.
 
 ### 2. Analyze / Predict (sesión)
 

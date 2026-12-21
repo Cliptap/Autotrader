@@ -1,22 +1,15 @@
 #!/usr/bin/env python3
-"""Realtime relay: WebSocket sources -> local event bus.
+"""Realtime relay: Binance WebSocket stream -> local event bus.
 
-The collector polls every five minutes, which is fine for swing decisions and
-useless for intradía. This process keeps a socket open and appends normalized
-events to state/events.jsonl.
+This process keeps a socket open and appends normalized bookTicker events to
+state/events.jsonl.
 
-Sources:
+Source:
     binance    public bookTicker stream (no keys, no account)
-    ai-trader  notification socket (requires CLIPTAP_AI_TOKEN)
 
 Usage:
     python realtime.py --source binance --symbols BTC/USDT,ETH/USDT
     python realtime.py --source binance --testnet --once
-    python realtime.py --source ai-trader --duration 300
-
-Security: the AI-Trader socket authenticates with the token in the query
-string. That means the token can appear in proxy or server logs; run it from
-your machine, not a shared host, and never paste the URL anywhere.
 """
 
 from __future__ import annotations
@@ -33,13 +26,11 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from env import env, load_env  # noqa: E402
+from env import load_env  # noqa: E402
 from events import append_event  # noqa: E402
-from sanitize import scrub_secrets  # noqa: E402
 
 BINANCE_LIVE = "wss://stream.binance.com:9443"
 BINANCE_TESTNET = "wss://stream.testnet.binance.vision"
-AI_TRADER_WS = "wss://ai4trade.ai/ws/notify/{client_id}"
 QUOTES = ("USDT", "USDC", "FDUSD", "BUSD", "BTC", "ETH", "EUR")
 
 
@@ -88,33 +79,6 @@ def parse_book_ticker(payload: Any) -> dict[str, Any] | None:
         }
     except (KeyError, TypeError, ValueError):
         return None
-
-
-def parse_ai_trader(raw: str) -> dict[str, Any] | None:
-    """Normalize an AI-Trader notification. Unknown shapes are forwarded as-is."""
-    try:
-        payload = json.loads(raw)
-    except ValueError:
-        return {"source": "ai-trader", "type": "text", "payload": raw[:500]}
-    if not isinstance(payload, dict):
-        return {"source": "ai-trader", "type": "unknown", "payload": payload}
-
-    payload = scrub_secrets(payload)
-    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
-    return {
-        "source": "ai-trader",
-        "type": str(payload.get("type") or "message"),
-        "symbol": data.get("symbol"),
-        "payload": payload,
-    }
-
-
-def ai_trader_url() -> str:
-    token = env("CLIPTAP_AI_TOKEN")
-    agent_id = env("CLIPTAP_AGENT_ID", "0")
-    if not token:
-        raise SystemExit("CLIPTAP_AI_TOKEN no configurado: el socket de AI-Trader lo requiere")
-    return AI_TRADER_WS.format(client_id=agent_id) + f"?token={token}"
 
 
 # ─── RELAY ────────────────────────────────────────────
@@ -181,7 +145,7 @@ async def relay(
 # ─── CLI ──────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Relay WebSocket -> bus de eventos local.")
-    parser.add_argument("--source", choices=("binance", "ai-trader"), default="binance")
+    parser.add_argument("--source", choices=("binance",), default="binance")
     parser.add_argument("--symbols", default="BTC/USDT,ETH/USDT")
     parser.add_argument("--live", action="store_true", help="Binance mainnet (default: testnet)")
     parser.add_argument("--once", action="store_true", help="salir tras el primer evento")
@@ -201,15 +165,11 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     try:
-        if args.source == "binance":
-            symbols = [item.strip() for item in args.symbols.split(",") if item.strip()]
-            if not symbols:
-                raise SystemExit("--symbols no puede estar vacío")
-            url = stream_url(symbols, testnet=not args.live)
-            parse = parse_book_ticker
-        else:
-            url = ai_trader_url()
-            parse = parse_ai_trader
+        symbols = [item.strip() for item in args.symbols.split(",") if item.strip()]
+        if not symbols:
+            raise SystemExit("--symbols no puede estar vacío")
+        url = stream_url(symbols, testnet=not args.live)
+        parse = parse_book_ticker
     except SystemExit as exc:
         print(str(exc), file=sys.stderr)
         return 1

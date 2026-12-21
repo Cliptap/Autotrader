@@ -1,22 +1,24 @@
 ---
-description: Execute a trade on AI-Trader (paper) and optionally mirror it
+description: Execute a trade in the local paper book and optionally mirror it
 ---
 
 # Execute trade
 
-Publishes a paper signal and, only when the mode allows it and the user
-confirms, mirrors the operation on the broker.
+Registers a paper trade in the local PaperVenue/journal and, only when the mode
+allows it and the user confirms, mirrors the operation on the broker.
 
 ## Prerequisites
 
-- Load the `tradesync` skill (paper) and `ccxt-mcp` or `alpaca-mcp` (execution).
+- Load the `ccxt-mcp` or `alpaca-mcp` skill for execution.
 - `python scripts/preflight.py` passes.
+- `python scripts/reconcile.py` is clean.
 - The trading mode is known: `paper`, `crypto-sandbox`, `crypto-live`,
   `stocks-paper` or `stocks-live`.
 
 ## Steps
 
-1. Confirm market context (load `market-intel`).
+1. Confirm market context (read `data/history/`, `state/events.jsonl` and
+   `python scripts/social_feeds.py compare`).
 2. Write the thesis: entry, stop, target, invalidation evidence.
 3. Size the position with the risk budget, never by feel:
 
@@ -26,19 +28,16 @@ confirms, mirrors the operation on the broker.
    ```
 
    Reject the trade if R:R < 2 or the risk exceeds 2% of equity.
-4. Publish the paper signal:
+4. Register the paper operation locally:
+   - `state/paper.json` positions are created/updated by `trader.py` or the
+     `PaperVenue` class; stops and targets are mandatory.
+   - The closed trade goes to `state/trades.csv` (journal).
 
-   `POST /api/signals/realtime`
-   `{ "market": "...", "action": "buy|sell|short|cover", "symbol": "...",
-      "price": <price|0>, "quantity": <qty>, "executed_at": "now",
-      "content": "<thesis + stop + target>" }`
-
-5. Document the thesis with `POST /api/signals/strategy`.
-6. Mirror on the broker only if the mode is live AND the user confirmed:
+5. Mirror on the broker only if the mode is live AND the user confirmed:
    - crypto: `exchange_info()` → `create_order()` → `get_open_orders()`
    - stocks: `get_clock()` → `place_stock_order()` (prefer bracket orders)
    - on timeout: `reconcile_order(client_order_id, symbol)` before any retry
-7. Register the position in the risk engine (required when the venue holds a
+6. Register the position in the risk engine (required when the venue holds a
    real or sandbox position):
 
    ```bash
@@ -48,10 +47,9 @@ confirms, mirrors the operation on the broker.
    ```
 
    Without a plan there is no automatic stop. Never skip this step.
-8. Append the closed trade to `state/trades.csv` (one row per closing) and
-   regenerate the dashboard:
+7. Regenerate the dashboard:
    `python scripts/metrics.py dashboard --out .opencode/knowledge/DASHBOARD.md`
-9. If a real session was armed, `disarm_live_session()` when done.
+8. If a real session was armed, call `disarm_live_session()` when done.
 
 ## Parameters
 

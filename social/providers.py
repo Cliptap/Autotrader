@@ -356,10 +356,8 @@ PROVIDERS: dict[str, dict[str, Any]] = {
 }
 
 
-# Retired on purpose: the hosted platform has been offline since 2026-12
-# (HKUDS/AI-Trader issue #316, no ETA). Do not re-add until it is maintained.
+# Retired on purpose: stale findings since 2026-08.
 RETIRED_SOURCES: dict[str, str] = {
-    "aitrader": "plataforma hosted caída desde 2026-12 (issue #316, sin ETA); descartada hasta que retome mantenimiento",
     "agentberg": "descartado: hallazgos estancados (último ago 2026), sin datos frescos",
 }
 

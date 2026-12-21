@@ -1,6 +1,6 @@
 """Minimal .env loader with no external dependencies.
 
-Used by scanner.py, collector.py and scripts/*.py so that a single
+Used by scripts/*.py and the local executors so that a single
 ``.env`` in the repository root configures the whole local environment.
 
 Existing environment variables always win: the loader never overrides

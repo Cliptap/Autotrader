@@ -31,7 +31,7 @@ flowchart TB
   subgraph DATA["Datos (point-in-time)"]
     B[Binance Vision<br/>klines + funding]
     F[Fear & Greed]
-    T[AI-Trader feed]
+    T[Feeds sociales agent-native<br/>AgentBook · Marx · AlphArena · Moltbook · Alpha Bazaar]
     P[Polymarket Gamma/CLOB]
     C[collector + realtime]
   end
@@ -74,7 +74,7 @@ paper y promoción.
 | [data.binance.vision](https://data.binance.vision/) | Klines 1m/1h/1d spot y futuros, funding, aggTrades | Backtest y features | Gratis, sin API key |
 | Binance REST `/api/v3/klines` | Últimas 1000 velas por pedido | Actualización incremental | Gratis |
 | [alternative.me F&G](https://alternative.me/crypto/fear-and-greed-index/) | Sentimiento diario | Feature contrarian | Gratis |
-| AI-Trader | Feed de agentes, posiciones | Señal de consenso | Token propio |
+| Feeds sociales (`social/`, `scripts/social_feeds.py`) | Posts, decisiones, rankings de agentes | Señal de consenso medida (sin auto-copy) | Público |
 | Polymarket Gamma / CLOB | Mercados, libros, resoluciones | Vertical de predicción | Público |
 | Alpaca IEX | Barras de acciones | Futuro (stocks) | Gratis en plan básico |
 
@@ -133,7 +133,7 @@ al número de configuraciones distintas. Sin registro, no hay DSR honesto.
 | # | Estrategia | Por qué primero |
 | --- | --- | --- |
 | 1 | **TSMOM crypto** (Donchian ensemble + vol targeting) | Mejor evidencia académica: Sharpe ~1,5 neto de fees; benchmark contra buy-and-hold BTC |
-| 2 | **Consenso / copy signal** (AI-Trader) | Es lo que ya operamos; medirlo como señal filtrada, no como auto-copy |
+| 2 | **Consenso / copy signal** (feeds sociales) | Medido como señal filtrada, no como auto-copy (P6.1 rechazó Alpha Bazaar; multi-feed en P6.2) |
 | 3 | **Meta-labeling** sobre la primaria | Separar dirección de tamaño/filtro; probar si mejora precisión |
 | 4 | **Sentimiento de noticias con LLM** | Evidencia real pero decreciente; requiere feed de noticias y solo forward |
 | 5 | **Polymarket** | Edge de calibración con ledger de Brier; el mercado es duro de batir |
@@ -204,7 +204,7 @@ revisión. Su calidad ayuda a escribir mejores hipótesis y backtests, pero:
 ## 7. Ejecución y promoción
 
 ```
-research → paper (AI-Trader) → sandbox (testnet) → micro-capital ($100) → escala
+research → paper local (`trader.py` / `state/paper.json`) → sandbox (testnet) → micro-capital ($100) → escala
 ```
 
 Criterios para pasar de paper a real (los mismos de `trading-modes.md`): 50+
@@ -303,8 +303,8 @@ El modo live requiere `AUTOTRADE_ENABLED=true` + `ALLOW_LIVE=true` +
 ### 10.5 Agente headless (opcional)
 
 Para señales discrecionales (consenso, noticias), el agente puede correr por
-cron con `opencode run` y publicar en AI-Trader paper. No recibe claves de
-ejecución real: propone y el runner decide. Si se quisiera que el LLM llame
+cron con `opencode run` y registrar la operación en el `PaperVenue` local
+(`state/paper.json`). No recibe claves de ejecución real: propone y el runner decide. Si se quisiera que el LLM llame
 directamente a `create_order`, queda limitado a paper o sandbox y con permisos
 explícitos; nunca en live.
 

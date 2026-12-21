@@ -229,7 +229,7 @@ def test_lowfreq_profile_requires_dsr_and_20_trades(tmp_path):
 
 
 # ─── dashboard ────────────────────────────────────────
-def test_dashboard_offline_renders_sections():
+def test_dashboard_without_paper_state_renders_sections():
     metrics = m.compute_metrics([], start_equity=100_000)
     decision, reasons = m.verdict(metrics)
     text = m.render_dashboard(metrics, decision, reasons, None, [])
@@ -237,59 +237,51 @@ def test_dashboard_offline_renders_sections():
     assert "## Métricas (journal)" in text
     assert "## Planes de riesgo" in text
     assert "insufficient_sample" in text
-    assert "Sin acceso a AI-Trader" in text
+    assert "Sin cuenta paper local" in text
 
 
 def test_dashboard_values_positions_and_equity():
     metrics = m.compute_metrics([], start_equity=100_000)
     decision, reasons = m.verdict(metrics)
-    account = {
-        "me": {"id": 7, "name": "bot", "points": 10},
+    paper = {
+        "cash": 1000.0,
+        "updated_at": "2026-12-21T20:52:40+00:00",
         "positions": {
-            "cash": 1000.0,
-            "positions": [
-                {
-                    "symbol": "BTC",
-                    "market": "crypto",
-                    "side": "long",
-                    "quantity": 0.1,
-                    "entry_price": 100.0,
-                    "source": "self",
-                }
-            ],
+            "BTC/USDT": {
+                "qty": 0.1,
+                "entry_price": 100.0,
+                "stop": 95.0,
+                "target": 120.0,
+            }
         },
     }
     text = m.render_dashboard(
         metrics,
         decision,
         reasons,
-        account,
+        paper,
         [{"id": "p-1", "symbol": "BTC/USDT", "side": "long", "qty": 0.1, "stop": 95.0, "status": "open"}],
-        prices={("BTC", "crypto"): 110.0},
+        prices={"BTC/USDT": 110.0},
     )
-    assert "| Equity estimada | $1,001.00 |" in text
-    assert "| BTC | crypto | long |" in text
+    assert "| Equity estimada | $1,011.00 |" in text
+    assert "| BTC/USDT | 0.1 |" in text
+    assert "| $1.00 (+10.0%) |" in text
     assert "| p-1 | BTC/USDT |" in text
 
 
 def test_dashboard_reports_missing_prices():
     metrics = m.compute_metrics([], start_equity=100_000)
-    account = {
-        "me": {"id": 7, "name": "bot", "points": 10},
+    paper = {
+        "cash": 500.0,
         "positions": {
-            "cash": 500.0,
-            "positions": [
-                {
-                    "symbol": "GRIFFAIN",
-                    "market": "crypto",
-                    "side": "long",
-                    "quantity": 1.0,
-                    "entry_price": 0.01,
-                    "source": "copied:1",
-                }
-            ],
+            "GRIFFAIN/USDT": {
+                "qty": 1.0,
+                "entry_price": 0.01,
+                "stop": 0.005,
+                "target": 0.02,
+            }
         },
     }
-    text = m.render_dashboard(metrics, "hold", [], account, [], prices={("GRIFFAIN", "crypto"): None})
+    text = m.render_dashboard(metrics, "hold", [], paper, [], prices={"GRIFFAIN/USDT": None})
     assert "sin precio" in text
     assert "1 posiciones sin precio disponible" in text

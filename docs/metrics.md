@@ -74,16 +74,17 @@ python scripts/metrics.py report
 # para consumir desde otro script
 python scripts/metrics.py report --json
 
-# dashboard (consulta AI-Trader: posiciones, cash, precios)
+# dashboard (cuenta paper local: posiciones, cash, métricas)
 python scripts/metrics.py dashboard --out .opencode/knowledge/DASHBOARD.md
 
-# dashboard sin red
-python scripts/metrics.py dashboard --offline
+# con otra ruta de estado paper
+python scripts/metrics.py dashboard --state state/paper.json --data data/history
 ```
 
-El dashboard incluye cuenta, posiciones con PnL, métricas con su estado frente
-al umbral, veredicto y los planes activos del motor de riesgo. Es un artefacto
-generado: no se edita a mano y está en `.gitignore`.
+El dashboard incluye la cuenta paper local (`state/paper.json`), posiciones con
+PnL valorizadas con `data/history/`, métricas con su estado frente al umbral,
+veredicto y los planes activos del motor de riesgo. Es un artefacto generado: no
+se edita a mano y está en `.gitignore`.
 
 ## Qué mide y qué no
 
