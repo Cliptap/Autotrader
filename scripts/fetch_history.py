@@ -301,6 +301,28 @@ class Manifest:
         os.replace(tmp, self.path)
 
 
+def seed_periods_from_rows(manifest: Manifest, key: str, rows: list[list[Any]], current_month: str) -> int:
+    """Rebuild processed periods from an existing CSV when the manifest is missing.
+
+    Complete months are marked as months; the current month is marked by day so
+    new daily files are still picked up on the next run.
+    """
+    entry = manifest.dataset(key)
+    if entry.get("periods"):
+        return 0
+    seeded: set[str] = set()
+    for row in rows:
+        try:
+            day = datetime.fromtimestamp(int(row[0]) / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+        except (TypeError, ValueError, OSError):
+            continue
+        month = day[:7]
+        seeded.add(day if month >= current_month else month)
+    for period in sorted(seeded):
+        manifest.mark(key, period)
+    return len(seeded)
+
+
 # ─── DOWNLOAD ─────────────────────────────────────────
 def _download_verified(url: str, refresh: bool) -> bytes | None:
     data = fetch(url)
@@ -326,6 +348,8 @@ def fetch_klines(
     key = f"klines/spot/{symbol}/{interval}.csv"
     path = out / key
     rows = [] if refresh else read_csv_rows(path)
+    if not refresh:
+        seed_periods_from_rows(manifest, key, rows, datetime.now(timezone.utc).strftime("%Y-%m"))
     added = 0
     today = datetime.now(timezone.utc).date()
 
@@ -380,6 +404,8 @@ def fetch_funding(
     key = f"funding/{symbol}.csv"
     path = out / key
     rows = [] if refresh else read_csv_rows(path)
+    if not refresh:
+        seed_periods_from_rows(manifest, key, rows, datetime.now(timezone.utc).strftime("%Y-%m"))
     added = 0
     for month in months:
         if not refresh and manifest.processed(key, month):
@@ -452,13 +478,16 @@ def main(argv: list[str] | None = None) -> int:
     for symbol in symbols:
         for interval in intervals:
             added = fetch_klines(out, manifest, symbol, interval, months, refresh=args.refresh)
+            manifest.save()
             print(f"klines {symbol} {interval}: +{added} filas", flush=True)
         if args.funding:
             added = fetch_funding(out, manifest, symbol, months, refresh=args.refresh)
+            manifest.save()
             print(f"funding {symbol}: +{added} filas", flush=True)
 
     if args.fng:
         print(f"fng: {fetch_fng(out, manifest, refresh=args.refresh)} filas", flush=True)
+        manifest.save()
 
     manifest.save()
     print(f"manifest: {out / 'manifest.json'}", flush=True)

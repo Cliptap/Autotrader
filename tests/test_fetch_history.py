@@ -125,6 +125,24 @@ def test_merge_rows_deduplicates_and_sorts():
 
 
 # ─── download flow (no network) ───────────────────────
+def test_seed_periods_from_rows(tmp_path):
+    from datetime import datetime, timezone
+
+    def ms(text: str) -> int:
+        return int(datetime.fromisoformat(text).replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+    manifest = fh.Manifest(tmp_path / "manifest.json")
+    rows = [[ms("2025-01-15T00:00:00")], [ms("2025-02-10T00:00:00")]]
+    assert fh.seed_periods_from_rows(manifest, "k", rows, "2026-12") == 2
+    assert manifest.processed("k", "2025-01") and manifest.processed("k", "2025-02")
+
+    manifest2 = fh.Manifest(tmp_path / "manifest2.json")
+    current = [[ms("2026-12-05T00:00:00")]]
+    fh.seed_periods_from_rows(manifest2, "k", current, "2026-12")
+    assert manifest2.processed("k", "2026-12-05")
+    assert not manifest2.processed("k", "2026-12")
+
+
 def test_fetch_klines_falls_back_to_daily_and_is_idempotent(tmp_path, monkeypatch):
     daily_zip = zip_csv(KLINE_TEXT)
     daily_url = fh.klines_url("BTCUSDT", "1h", "2026-12-01", kind="daily")
