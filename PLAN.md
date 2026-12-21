@@ -38,13 +38,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 ## P3 — Overlay de riesgo
 
-- [ ] **P3.1** Vol targeting + Kelly fraccional en `scripts/position_size.py`
-- [ ] **P3.2** Circuit breakers: pérdida diaria máxima, drawdown breaker, racha de pérdidas
+- [x] **P3.1** Vol targeting + Kelly fraccional en `scripts/position_size.py`
+- [x] **P3.2** Circuit breakers: pérdida diaria máxima, drawdown breaker, racha de pérdidas (`risk_controls.py`)
 
 ## P4 — Executor autónomo
 
-- [ ] **P4.1** `trader.py` con `PaperVenue` + CCXT/Alpaca, idempotencia, registro automático de planes de stop
-- [ ] **P4.2** Scheduler 24/7 (Docker/systemd/Task Scheduler) + notificaciones ntfy
+- [x] **P4.1** `trader.py` con `PaperVenue` + CCXT/Alpaca, idempotencia, registro automático de planes de stop
+- [x] **P4.2** Scheduler 24/7 documentado (Docker/systemd/Task Scheduler) + notificaciones ntfy
 - [ ] **P4.3** 4 semanas en paper/sandbox sin intervención; `reconcile.py` limpio
 
 ## P5 — Agente supervisor

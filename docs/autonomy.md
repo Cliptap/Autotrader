@@ -1,0 +1,140 @@
+# Operación autónoma
+
+El sistema está pensado para operar sin un operador presente. Esta guía cubre
+qué corre, cómo programarlo, cómo se avisa y cómo se frena.
+
+## Qué corre sin vos
+
+| Proceso | Cadencia | Qué hace |
+| --- | --- | --- |
+| `trader.py` | Cierre de vela (1h o 1d) | Evalúa TSMOM, rebalancea, abre/cierra y escribe journal |
+| `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
+| `reconcile.py` | Diario | Compara planes, venue, paper y journal |
+| `collector.py` | Cada 5 min | Snapshots de mercado + heartbeat |
+| Agente OpenCode | Diario / a demanda | Investiga, revisa, escribe handoff |
+
+Si el agente está apagado, `trader.py` y `risk_engine.py` siguen operando.
+
+## Modos
+
+| Modo | Venue | Flags necesarios |
+| --- | --- | --- |
+| Paper (default) | `PaperVenue` local | Ninguno |
+| Sandbox | CCXT testnet | `CCXT_SANDBOX=true` |
+| Live | CCXT / Alpaca real | `AUTOTRADE_ENABLED=true`, `ALLOW_LIVE=true`, `RISK_ENGINE_LIVE=true` |
+
+Sin los tres flags de live, `trader.py --venue ccxt` se niega a arrancar.
+
+## Correr a mano
+
+```bash
+# un ciclo en paper, sin tocar nada
+python trader.py --once --dry-run
+
+# un ciclo real en paper
+python trader.py --once
+
+# loop cada hora
+python trader.py run --interval-seconds 3600
+
+# motor de riesgo en paralelo
+python risk_engine.py run --interval 60
+```
+
+## Programarlo
+
+### Windows (Task Scheduler)
+
+```powershell
+$action  = New-ScheduledTaskAction -Execute "python" `
+  -Argument "trader.py --once" -WorkingDirectory "C:\ruta\Autotrader"
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
+  -RepetitionInterval (New-TimeSpan -Hours 1)
+$set     = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName "AutotraderTrader" -Action $action -Trigger $trigger -Settings $set
+```
+
+Un trigger por hora dispara `--once`; el estado vive en `state/paper.json` y es
+idempotente: si no hay cambios de señal, no opera.
+
+### Linux (systemd)
+
+```ini
+# /etc/systemd/system/autotrader-trader.service
+[Unit]
+Description=Autotrader strategy runner
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/Autotrader
+EnvironmentFile=/opt/Autotrader/.env
+ExecStart=/usr/bin/python3 trader.py run --interval-seconds 3600
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
+```
+
+El `risk_engine.py` se programa igual (ver `docs/risk-engine.md`).
+
+### Docker (opcional)
+
+```yaml
+services:
+  core:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes: [".:/app"]
+    env_file: .env
+    command: python risk_engine.py run --interval 60
+  trader:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes: [".:/app"]
+    env_file: .env
+    command: python trader.py run --interval-seconds 3600
+```
+
+## Notificaciones
+
+Cada compra, venta y error de `trader.py` se envía a ntfy si
+`CLIPTAP_NTFY_TOPIC` está definido. Los stops del `risk_engine` se registran en
+`state/risk-log.jsonl`.
+
+## Frenar todo
+
+```python
+import risk_controls
+risk_controls.set_halt("revisión manual")   # crea state/HALT
+```
+
+o directamente crear el archivo `state/HALT`. Bloquea entradas nuevas en
+`trader.py`; los stops de posiciones abiertas siguen activos. Para reanudar:
+
+```python
+risk_controls.clear_halt()
+```
+
+También se activa solo si:
+
+- la pérdida diaria supera 3% del equity;
+- el drawdown supera 10% desde el pico;
+- hay 3 pérdidas consecutivas en el journal.
+
+## Ver qué hizo
+
+```bash
+python -c "import json;print(open('state/paper.json').read())"
+python scripts/metrics.py report
+python scripts/metrics.py dashboard --out .opencode/knowledge/DASHBOARD.md
+python scripts/reconcile.py
+tail state/trader_log.jsonl      # o Get-Content -Tail en PowerShell
+```
+
+## Recuperación
+
+- Reiniciar `trader.py` no duplica órdenes: recalcula la cartera objetivo y solo
+  opera si la diferencia supera el umbral.
+- `state/paper.json` y `state/positions.json` se escriben con `tmp` + replace.
+- Si `reconcile.py` reporta un descuadre, revisar antes de reanudar.
