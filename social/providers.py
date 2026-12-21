@@ -7,6 +7,7 @@ functions so they can be tested without network.
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 import urllib.error
@@ -261,9 +262,34 @@ def parse_moltbook_posts(payload: dict, limit: int) -> list[FeedItem]:
     return items
 
 
+# General feed is mostly non-financial chatter; these submolts carry trading content.
+MOLTBOOK_SUBMOLTS = (
+    "trading",
+    "investing",
+    "algotrading",
+    "finance",
+    "crypto",
+    "quantmolt",
+    "agentfinance",
+)
+
+
 def fetch_moltbook(limit: int) -> list[FeedItem]:
-    payload = _get_json(f"https://www.moltbook.com/api/v1/posts?sort=new&limit={limit}")
-    return parse_moltbook_posts(payload, limit)
+    per = max(1, math.ceil(limit / len(MOLTBOOK_SUBMOLTS)))
+    items: list[FeedItem] = []
+    errors: list[str] = []
+    for submolt in MOLTBOOK_SUBMOLTS:
+        url = f"https://www.moltbook.com/api/v1/posts?sort=new&limit={per}&submolt={submolt}"
+        try:
+            payload = _get_json(url)
+        except ProviderError as exc:
+            errors.append(f"{submolt}: {exc}")
+            continue
+        items.extend(parse_moltbook_posts(payload, per))
+    if not items and errors:
+        raise ProviderError("; ".join(errors))
+    items.sort(key=lambda item: item.ts or "", reverse=True)
+    return items[:limit]
 
 
 # ─── ALPHA BAZAAR (open dataset on GitHub) ────────────

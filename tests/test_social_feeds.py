@@ -105,6 +105,12 @@ def test_moltbook_parser_extracts_cashtags():
     assert items[0].metrics["submolt"] == "trading"
 
 
+def test_moltbook_fetches_finance_submolts():
+    assert "trading" in providers.MOLTBOOK_SUBMOLTS
+    assert "algotrading" in providers.MOLTBOOK_SUBMOLTS
+    assert "general" not in providers.MOLTBOOK_SUBMOLTS
+
+
 def test_alpha_bazaar_parser_skips_none_and_takes_last_actionable():
     lines = [
         json.dumps({"key": "a:1", "created_at": "2026-10-14T00:00:00Z", "agent": "a", "ticker": "AMZN", "action": "buy", "position_size_pct": 12.0, "strategy": "smart_money", "content": "x"}),

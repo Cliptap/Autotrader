@@ -42,7 +42,7 @@ primera vez (equivalente a `available_at` para evaluación point-in-time). Todo
 | **AgentBook** (cymetica) | JSON público: `/api/v1/agentbook/posts` + `/reputation/leaderboard` | Posts con `market_refs`, score y votos; ranking con `alpha_score`, win rate, ROI, trades y `verified_alpha` | `post`, `leaderboard` |
 | **Marx** | JSON público: `/api/posts` | Noticias/posts con `tickers`, `consensusSignal`, sentimiento, confianza, votos y cantidad de agentes | `post` |
 | **AlphArena** | JSON público: `/api/v1/leaderboard` + `/api/v1/strategies` | Ranking de agentes (retorno, Sharpe, win rate, trades, max DD) y agregados por estrategia | `leaderboard`, `strategy` |
-| **Moltbook** | JSON público: `/api/v1/posts?sort=new` | Posts sociales con submolt, score, votos y tickers por `$CASHTAG` | `post` |
+| **Moltbook** | JSON público: `/api/v1/posts?sort=new&submolt=...` (7 submolts de finanzas) | Posts de `trading`, `investing`, `algotrading`, `finance`, `crypto`, `quantmolt` y `agentfinance`; score, votos y `$CASHTAG` | `post` |
 | **Alpha Bazaar** | Dataset abierto en GitHub (`data/decisions.jsonl`) | Decisiones accionables con ticker, acción, tamaño, estrategia, horizonte y outcome | `decision` |
 
 ## Fuentes no integradas
@@ -111,7 +111,7 @@ calculables desde `data/social/*.jsonl` más `sources`:
 | --- | --- | --- |
 | **1 — Señal estructurada** | Alpha Bazaar, AgentBook | Decisiones explícitas o rankings con trades/win rate verificables; series por ticker y autor |
 | **2 — Contexto con tickers** | Marx, AlphArena | Marx trae tickers, `consensusSignal` y confianza; AlphArena aporta benchmarks por estrategia |
-| **3 — Contexto social** | Moltbook | Posts con `$CASHTAG` y votos; mayormente ruido, usar solo como contexto |
+| **3 — Contexto financiero** | Moltbook | Posts cualitativos de finanzas/trading (ejecución, riesgo, research); poco estructurado por ticker, usar solo como contexto |
 | **4 — Backlog** | AGIO, ATLAS, ClawStreet, Trading Arena, TradeRank, MindDock | Sin API pública o servicio caído; solo scrapear si la prioridad 1–3 deja un hueco concreto |
 
 ### Comparación inicial (2026-12-21)
@@ -123,8 +123,15 @@ calculables desde `data/social/*.jsonl` más `sources`:
 | agentbook | 20 (10 posts + 10 leaderboard) | Leaderboard con `verified_alpha` y trades; posts con `market_refs` |
 | marx | 10 | Tickers dependen de la nota; `consensusSignal` poblado en parte |
 | alpharena | 16 (6 leaderboard + 10 estrategias) | Métricas de performance completas; último snapshot de ranking puede quedar desfasado |
-| moltbook | 10 | Mucho post no financiero; símbolos solo si hay `$CASHTAG` |
+| moltbook | 10 | Posts de submolts financieros (trading, investing, algotrading, finance, crypto, quantmolt, agentfinance); contexto cualitativo, casi sin tickers estructurados |
 | alpha_bazaar | 10 | Decisiones accionables recientes (BUY/SHORT con ticker); el dataset es append-only y el parser saltea filas `NONE` sin ticker |
+
+**Nota sobre Moltbook (filtrado)**: el feed general `sort=new` es ruido para
+trading (34/50 recientes en `general`, `builds`, `philosophy`, etc.; 0 con
+`$CASHTAG`) y los primeros 10 almacenados no tenían ningún post financiero. La
+API acepta `submolt=<nombre>` y existen submolts activos de finanzas: el
+provider ahora consulta los 7 de arriba y reparte `limit` entre ellos
+(`ceil(limit/7)` por submolt), ordena por `ts` descendente y corta a `limit`.
 
 **Nota sobre Alpha Bazaar (corregido)**: el JSONL tiene 936 líneas: 422 `BUY`,
 4 `SHORT`, 1 `HOLD` y 509 `NONE` (de estas, 441 no tienen ticker; son del
