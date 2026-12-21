@@ -82,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--vol-window", type=int, default=None, help="TSMOM: ventana de volatilidad")
     parser.add_argument("--vol-target", type=float, default=0.30, help="TSMOM: volatilidad anual objetivo")
     parser.add_argument("--max-weight", type=float, default=0.5, help="TSMOM: peso máximo por activo")
-    parser.add_argument("--rebalance-threshold", type=float, default=0.001)
+    parser.add_argument("--rebalance-threshold", type=float, default=0.02, help="banda muerta de rebalanceo (fracción del equity)")
     parser.add_argument("--regime-window", type=int, default=200)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--record", action="store_true", help="registrar el trial")
@@ -171,6 +171,9 @@ def main(argv: list[str] | None = None) -> int:
                 "sharpe_annual": metrics.get("sharpe"),
                 "max_drawdown": metrics.get("max_drawdown"),
                 "dsr": dsr["dsr"],
+                "n_obs": len(returns),
+                "skew": skewness(returns),
+                "kurt": kurtosis(returns),
             },
             verdict=args.verdict,
         )

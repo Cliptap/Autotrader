@@ -8,16 +8,17 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 ## Estado
 
-- Fase actual: **P0 — verificando la descarga completa**
-- P1 (motor de evaluación) y P2.1 (TSMOM) implementados y testeados; P2.2/P2.3
-  esperan los datos descargados.
+- Fase actual: **P4.3 — forward test en paper (en curso)**
+- P0, P1, P2 y P3 completos. P4.1, P4.2 y P5.2 implementados.
+- Veredicto TSMOM: 1d pasa a forward test en paper (plateau, DSR máx 0,81 < 0,95);
+  1h rechazado (fees y rebalanceo se comen el edge).
+- Reporte: `research/reports/tsmom-2026-12-21.md`.
 - Actualizado: 2026-12-21
 
 ## P0 — Fundación de datos (bloqueante)
 
 - [x] **P0.1** Descargador de histórico: Binance Vision (klines 1h/1d spot, funding) + Fear & Greed
   - Criterio: 3 años de BTC/ETH/SOL/BNB, checksums verificados, manifest con filas y rangos.
-  - Descarga completa en curso; el smoke test de BTC (720 velas 1h + 30 diarias) pasó.
 - [x] **P0.2** Store local con `available_at` (cierre de vela) y verificación de integridad
   - Criterio: cada fila tiene `timestamp` y `available_at`; manifest con sha256 por dataset.
 - [x] **P0.3** Tests del descargador (URLs, checksums, normalización de timestamps, merge)
@@ -33,8 +34,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 ## P2 — Primera estrategia: TSMOM
 
 - [x] **P2.1** TSMOM Donchian ensemble + volatility targeting (`research/strategies/tsmom.py`)
-- [ ] **P2.2** Benchmark vs buy-and-hold BTC y barrido de parámetros (plateau, no spike)
-- [ ] **P2.3** Veredicto registrado (promover / rechazar)
+- [x] **P2.2** Benchmark vs buy-and-hold y barrido de parámetros (plateau en 1d: Sharpe 0,45–0,58; 1h rechazado)
+- [x] **P2.3** Veredicto registrado: 1d → forward test en paper (DSR máx 0,81 < 0,95, sin certificación para live); 1h rechazado
 
 ## P3 — Overlay de riesgo
 

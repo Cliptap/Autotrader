@@ -253,15 +253,11 @@ class CcxtVenue:
 
 # ─── DATA FEED ────────────────────────────────────────
 def ccxt_feed(symbols: list[str], timeframe: str = "1d", limit: int = 500) -> dict[str, list[Bar]]:
+    """Public OHLCV from the exchange (no keys, mainnet data even in sandbox mode)."""
     import ccxt
 
     factory = getattr(ccxt, env("CCXT_EXCHANGE", "binance"))
     exchange = factory({"enableRateLimit": True})
-    if env("CCXT_SANDBOX", "true").lower() == "true":
-        try:
-            exchange.set_sandbox_mode(True)
-        except Exception:  # noqa: BLE001 - some venues have no sandbox
-            pass
     exchange.load_markets()
     interval_ms = TIMEFRAME_MS.get(timeframe, 86_400_000)
     now_ms = int(time.time() * 1000)
