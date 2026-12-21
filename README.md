@@ -190,6 +190,7 @@ Detalle: [`docs/risk-policy.md`](docs/risk-policy.md) y
 | Documento | Contenido |
 | --- | --- |
 | [`docs/architecture.md`](docs/architecture.md) | Componentes, flujos y límites de cada capa |
+| [`docs/architecture-v2.md`](docs/architecture-v2.md) | Arquitectura basada en evidencia: research harness, riesgo, agente |
 | [`docs/setup.md`](docs/setup.md) | Instalación de cero, claves y verificación |
 | [`docs/trading-modes.md`](docs/trading-modes.md) | Paper → sandbox → live, criterios de promoción |
 | [`docs/risk-policy.md`](docs/risk-policy.md) | Sizing, stops, límites y kill switch |
