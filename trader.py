@@ -74,6 +74,7 @@ class TraderConfig:
     target_r: float = 2.0
     rebalance_threshold: float = 0.01
     initial_equity: float = 10_000.0
+    drawdown_limit_pct: float = 15.0
     venue: str = "paper"
     dry_run: bool = False
 
@@ -133,8 +134,8 @@ class PaperVenue:
             total += float(position["qty"]) * price
         return total
 
-    def roll_day(self, equity: float) -> None:
-        today = utcnow().date().isoformat()
+    def roll_day(self, equity: float, today: str | None = None) -> None:
+        today = today or utcnow().date().isoformat()
         if self.state.get("day") != today:
             self.state["day"] = today
             self.state["day_start_equity"] = equity
@@ -142,7 +143,7 @@ class PaperVenue:
     def update_peak(self, equity: float) -> None:
         self.state["equity_peak"] = max(float(self.state.get("equity_peak", equity)), equity)
 
-    def buy(self, symbol: str, notional: float, price: float, stop: float | None = None, target: float | None = None) -> dict | None:
+    def buy(self, symbol: str, notional: float, price: float, stop: float | None = None, target: float | None = None, now: datetime | None = None) -> dict | None:
         if notional <= 0 or price <= 0:
             return None
         price_exec = price * (1 + self.slippage)
@@ -169,7 +170,7 @@ class PaperVenue:
                 "qty": qty,
                 "entry_price": price_exec,
                 "entry_fee": fee,
-                "opened_at": iso(),
+                "opened_at": iso(now),
                 "stop": stop,
                 "target": target,
             }
@@ -241,7 +242,7 @@ class CcxtVenue:
             total += float((balance.get("total") or {}).get(base, 0.0)) * price
         return total
 
-    def buy(self, symbol: str, notional: float, price: float, stop: float | None = None, target: float | None = None) -> dict | None:
+    def buy(self, symbol: str, notional: float, price: float, stop: float | None = None, target: float | None = None, now=None) -> dict | None:
         amount = notional / price
         order = self.exchange.create_order(symbol, "market", "buy", amount)
         return {"symbol": symbol, "side": "buy", "qty": amount, "price": price, "fee": 0.0, "order_id": order.get("id")}
@@ -281,20 +282,20 @@ def ccxt_feed(symbols: list[str], timeframe: str = "1d", limit: int = 500) -> di
 
 
 # ─── CYCLE ────────────────────────────────────────────
-def _log(path: Path, action: str, **fields) -> None:
+def _log(path: Path, action: str, now: datetime | None = None, **fields) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    entry = {"ts": iso(), "action": action, **fields}
+    entry = {"ts": iso(now), "action": action, **fields}
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def _append_journal(path: Path, position: dict, trade: dict, symbol: str, market: str = "crypto") -> None:
+def _append_journal(path: Path, position: dict, trade: dict, symbol: str, market: str = "crypto", now: datetime | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     exists = path.is_file()
     row = {
-        "id": f"auto-{int(time.time())}-{symbol.replace('/', '')}",
+        "id": f"auto-{int((now or utcnow()).timestamp())}-{symbol.replace('/', '')}",
         "opened_at": position.get("opened_at", ""),
-        "closed_at": iso(),
+        "closed_at": iso(now),
         "symbol": symbol,
         "market": market,
         "side": "long",
@@ -350,10 +351,12 @@ def run_cycle(
     config: TraderConfig,
     paths: Paths | None = None,
     strategy: Tsmom | None = None,
+    now: datetime | None = None,
 ) -> dict:
     paths = paths or Paths()
     strategy = strategy or build_strategy(config)
     actions: list[dict] = []
+    today = (now or utcnow()).date().isoformat()
 
     series = feed(config.symbols, config.interval)
     series = {symbol: bars for symbol, bars in series.items() if bars}
@@ -364,7 +367,7 @@ def run_cycle(
     prices = {symbol: aligned[symbol][-1].close for symbol in aligned}
     equity = venue.equity(prices)
     if hasattr(venue, "roll_day"):
-        venue.roll_day(equity)
+        venue.roll_day(equity, today)
         venue.update_peak(equity)
 
     # 1. Paper stops and targets (live positions are protected by risk_engine).
@@ -386,8 +389,8 @@ def run_cycle(
             continue
         trade = venue.sell(symbol, float(position["qty"]), price, reason=reason)
         if trade:
-            _append_journal(paths.journal, position, trade, symbol)
-            _log(paths.log, "close", symbol=symbol, reason=reason, price=price, qty=trade["qty"], pnl=round(trade["pnl"], 2))
+            _append_journal(paths.journal, position, trade, symbol, now=now)
+            _log(paths.log, "close", now=now, symbol=symbol, reason=reason, price=price, qty=trade["qty"], pnl=round(trade["pnl"], 2))
             actions.append({"type": "sell", "symbol": symbol, "reason": reason, "qty": trade["qty"]})
             notify(f"Venta {symbol}", f"{reason} @ {price:.6g} · PnL {trade['pnl']:+.2f}")
 
@@ -400,12 +403,16 @@ def run_cycle(
     state = getattr(venue, "state", None)
     day_start = float(state.get("day_start_equity", equity)) if isinstance(state, dict) else equity
     peak = float(state.get("equity_peak", equity)) if isinstance(state, dict) else equity
+    # Policy: 15% drawdown in paper, 10% before real capital.
+    drawdown_limit = 10.0 if isinstance(venue, CcxtVenue) else config.drawdown_limit_pct
     gates = entry_gates(
         equity=equity,
         day_start_equity=day_start,
         peak_equity=peak,
         journal_path=paths.journal,
         halt_path=paths.halt,
+        drawdown_limit_pct=drawdown_limit,
+        today=today,
     )
 
     for symbol in config.symbols:
@@ -425,22 +432,22 @@ def run_cycle(
             trade = venue.sell(symbol, qty, price, reason="rebalance")
             if trade:
                 if trade.get("closed"):
-                    _append_journal(paths.journal, position, trade, symbol)
-                _log(paths.log, "sell", symbol=symbol, qty=qty, price=price, reason="rebalance")
+                    _append_journal(paths.journal, position, trade, symbol, now=now)
+                _log(paths.log, "sell", now=now, symbol=symbol, qty=qty, price=price, reason="rebalance")
                 actions.append({"type": "sell", "symbol": symbol, "reason": "rebalance", "qty": qty})
                 notify(f"Venta {symbol}", f"rebalance @ {price:.6g}")
         elif delta > config.rebalance_threshold * equity:
             if gates:
-                _log(paths.log, "blocked", symbol=symbol, reasons=gates)
+                _log(paths.log, "blocked", now=now, symbol=symbol, reasons=gates)
                 continue
             if config.dry_run:
                 actions.append({"type": "buy", "symbol": symbol, "qty": delta / price, "dry_run": True})
                 continue
             stop = price * (1 - config.stop_pct / 100)
             target_price = price * (1 + config.stop_pct * config.target_r / 100)
-            trade = venue.buy(symbol, delta, price, stop=stop, target=target_price)
+            trade = venue.buy(symbol, delta, price, stop=stop, target=target_price, now=now)
             if trade:
-                _log(paths.log, "buy", symbol=symbol, qty=trade["qty"], price=trade["price"], stop=stop, target=target_price)
+                _log(paths.log, "buy", now=now, symbol=symbol, qty=trade["qty"], price=trade["price"], stop=stop, target=target_price)
                 actions.append({"type": "buy", "symbol": symbol, "qty": trade["qty"]})
                 notify(f"Compra {symbol}", f"@ {trade['price']:.6g} · stop {stop:.6g}")
 

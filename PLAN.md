@@ -47,6 +47,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - [x] **P4.1** `trader.py` con `PaperVenue` + CCXT/Alpaca, idempotencia, registro automático de planes de stop
 - [x] **P4.2** Scheduler 24/7 documentado (Docker/systemd/Task Scheduler) + notificaciones ntfy
 - [ ] **P4.3** 4 semanas en paper/sandbox sin intervención; `reconcile.py` limpio
+  - Replay retrospectivo del executor (`scripts/replay_trader.py`): +12,94%, Sharpe 0,46, DD 10,14%, 139 cierres en journal, 0 días bloqueados. Consistente con el motor de research (+14,53%).
+  - Forward test iniciado 2026-12-21; plano hasta que TSMOM detecte un breakout.
 
 ## P5 — Agente supervisor
 

@@ -119,6 +119,25 @@ opencode run "Lee .opencode/commands/daily-review.md y ejecutalo: genera el brie
 
 El agente no recibe claves de ejecución real: solo lee y escribe markdown.
 
+## Validación retrospectiva del executor (replay)
+
+El forward test de 4 semanas valida la operación en vivo (datos en tiempo real,
+reinicios, latencia, fills). Para validar el **código** del executor sin esperar
+semanas, se puede reproducir el histórico barra por barra:
+
+```bash
+python scripts/replay_trader.py --interval 1d
+```
+
+Cada ciclo recibe solo las barras hasta el cierre actual (igual que en vivo) y
+usa el `PaperVenue` real: stops, objetivos, journal, breakers e idempotencia.
+Resultado sobre 4 símbolos 2024-2026: +12,94% (Sharpe 0,46, DD 10,14%, 139
+cierres en journal), consistente con el motor de research (+14,53%).
+
+Lo que el replay **no** reemplaza: calidad de ejecución real (spread, fills
+parciales, caídas de API) ni la exposición a un régimen nuevo. Por eso el
+forward test sigue siendo la última compuerta antes de capital real.
+
 ## Frenar todo
 
 ```python

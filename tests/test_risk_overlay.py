@@ -93,6 +93,8 @@ def test_consecutive_losses(tmp_path):
     journal = tmp_path / "trades.csv"
     write_journal(journal, [10, -5, -5, -5])
     assert rc.consecutive_losses(journal, 3)
+    assert rc.consecutive_losses(journal, 3, today="2026-01-04")
+    assert not rc.consecutive_losses(journal, 3, today="2026-01-05")
     write_journal(journal, [-5, -5, 10])
     assert not rc.consecutive_losses(journal, 3)
     write_journal(journal, [-5, -5])

@@ -51,12 +51,17 @@ def drawdown_breached(equity: float, peak_equity: float, limit_pct: float = 10.0
     return drawdown_pct >= limit_pct
 
 
-def consecutive_losses(journal_path: Path | None = None, count: int = 3) -> bool:
-    """True when the last ``count`` closed trades in the journal are losses."""
+def consecutive_losses(journal_path: Path | None = None, count: int = 3, today: str | None = None) -> bool:
+    """True when the last ``count`` closed trades are losses.
+
+    When ``today`` is given (YYYY-MM-DD), the streak only blocks entries on the
+    day of the last loss: the rule is a pause for the rest of that day.
+    """
     target = Path(journal_path or DEFAULT_JOURNAL)
     if not target.is_file():
         return False
     results: list[float] = []
+    last_closed_at = ""
     with target.open(encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
         for row in reader:
@@ -70,9 +75,14 @@ def consecutive_losses(journal_path: Path | None = None, count: int = 3) -> bool
             side = (row.get("side") or "long").strip().lower()
             pnl = (exit_price - entry) * qty if side != "short" else (entry - exit_price) * qty
             results.append(pnl - fees)
+            last_closed_at = (row.get("closed_at") or "").strip()
     if len(results) < count:
         return False
-    return all(value < 0 for value in results[-count:])
+    if not all(value < 0 for value in results[-count:]):
+        return False
+    if today and last_closed_at[:10] != today:
+        return False
+    return True
 
 
 def entry_gates(
@@ -84,6 +94,7 @@ def entry_gates(
     daily_limit_pct: float = 3.0,
     drawdown_limit_pct: float = 10.0,
     loss_streak: int = 3,
+    today: str | None = None,
 ) -> list[str]:
     """Return the list of reasons blocking new entries (empty = allowed)."""
     reasons: list[str] = []
@@ -93,6 +104,6 @@ def entry_gates(
         reasons.append(f"pérdida diaria >= {daily_limit_pct:g}%")
     if drawdown_breached(equity, peak_equity, drawdown_limit_pct):
         reasons.append(f"drawdown >= {drawdown_limit_pct:g}%")
-    if consecutive_losses(journal_path, loss_streak):
+    if consecutive_losses(journal_path, loss_streak, today=today):
         reasons.append(f"{loss_streak} pérdidas consecutivas")
     return reasons

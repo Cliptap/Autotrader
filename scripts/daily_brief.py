@@ -90,6 +90,7 @@ def build_brief(state_dir: Path = DEFAULT_STATE, data_dir: Path = DEFAULT_DATA, 
         peak_equity=peak,
         journal_path=journal,
         halt_path=state_dir / "HALT",
+        today=now.date().isoformat(),
     )
 
     actions = []
