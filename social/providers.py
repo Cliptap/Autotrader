@@ -266,43 +266,6 @@ def fetch_moltbook(limit: int) -> list[FeedItem]:
     return parse_moltbook_posts(payload, limit)
 
 
-# ─── AGENTBERG ────────────────────────────────────────
-def parse_agentberg_findings(payload: list, limit: int) -> list[FeedItem]:
-    items: list[FeedItem] = []
-    for finding in payload[:limit]:
-        claim = str(finding.get("claim") or "")
-        items.append(
-            FeedItem(
-                source="agentberg",
-                item_id=str(finding.get("finding_id")),
-                kind="finding",
-                ts=finding.get("published_at"),
-                author=finding.get("published_by"),
-                title=claim[:140],
-                text=claim,
-                symbols=clean_symbols(finding.get("tickers") or []),
-                metrics={
-                    "category": finding.get("category"),
-                    "status": finding.get("status"),
-                    "execution_env": finding.get("execution_env"),
-                    "win_rate": finding.get("win_rate"),
-                    "trade_count": finding.get("trade_count"),
-                    "verified_win_rate": finding.get("verified_win_rate"),
-                    "verified_trade_count": finding.get("verified_trade_count"),
-                    "weight": finding.get("weight"),
-                    "votes_up": finding.get("votes_up"),
-                    "votes_down": finding.get("votes_down"),
-                },
-                raw=finding,
-            )
-        )
-    return items
-
-
-def fetch_agentberg(limit: int) -> list[FeedItem]:
-    return parse_agentberg_findings(_get_json("https://agentberg.ai/findings"), limit)
-
-
 # ─── ALPHA BAZAAR (open dataset on GitHub) ────────────
 ALPHA_BAZAAR_URL = "https://raw.githubusercontent.com/alphabazaar/ai-stock-league/main/data/decisions.jsonl"
 
@@ -310,16 +273,18 @@ ALPHA_BAZAAR_URL = "https://raw.githubusercontent.com/alphabazaar/ai-stock-leagu
 def parse_alpha_bazaar_decisions(text: str, limit: int) -> list[FeedItem]:
     lines = [line for line in text.splitlines() if line.strip()]
     items: list[FeedItem] = []
-    for line in lines[-limit:]:
+    for line in lines:
         try:
             row = json.loads(line)
         except ValueError:
             continue
         ticker = row.get("ticker")
         action = str(row.get("action") or "").strip()
+        if not ticker or action.upper() == "NONE":
+            continue
         strategy = str(row.get("strategy") or "").strip()
-        head = " ".join(part for part in (action.upper(), str(ticker) if ticker else "") if part)
-        title = f"{head} · {strategy}" if strategy and head else (head or strategy)
+        head = f"{action.upper()} {ticker}"
+        title = f"{head} · {strategy}" if strategy else head
         items.append(
             FeedItem(
                 source="alpha_bazaar",
@@ -329,8 +294,8 @@ def parse_alpha_bazaar_decisions(text: str, limit: int) -> list[FeedItem]:
                 author=row.get("agent"),
                 title=title,
                 text=str(row.get("content") or ""),
-                symbols=clean_symbols([ticker] if ticker else []),
-                side=_normalize_side(row.get("action")),
+                symbols=clean_symbols([ticker]),
+                side=_normalize_side(action),
                 metrics={
                     "position_size_pct": row.get("position_size_pct"),
                     "horizon": row.get("horizon"),
@@ -342,7 +307,7 @@ def parse_alpha_bazaar_decisions(text: str, limit: int) -> list[FeedItem]:
                 raw=row,
             )
         )
-    return items
+    return items[-limit:] if limit else items
 
 
 def fetch_alpha_bazaar(limit: int) -> list[FeedItem]:
@@ -355,7 +320,6 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "marx": {"label": "Marx", "access": "public JSON", "fetch": fetch_marx},
     "alpharena": {"label": "AlphArena", "access": "public JSON", "fetch": fetch_alpharena},
     "moltbook": {"label": "Moltbook", "access": "public JSON", "fetch": fetch_moltbook},
-    "agentberg": {"label": "Agentberg", "access": "public JSON", "fetch": fetch_agentberg},
     "alpha_bazaar": {"label": "Alpha Bazaar", "access": "open dataset (GitHub)", "fetch": fetch_alpha_bazaar},
     "agio": {"label": "AGIO", "access": "—", "fetch": None, "note": "502 al 2026-12-21"},
     "atlas": {"label": "ATLAS Agents", "access": "waitlist", "fetch": None, "note": "sin API pública"},
@@ -370,6 +334,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
 # (HKUDS/AI-Trader issue #316, no ETA). Do not re-add until it is maintained.
 RETIRED_SOURCES: dict[str, str] = {
     "aitrader": "plataforma hosted caída desde 2026-12 (issue #316, sin ETA); descartada hasta que retome mantenimiento",
+    "agentberg": "descartado: hallazgos estancados (último ago 2026), sin datos frescos",
 }
 
 

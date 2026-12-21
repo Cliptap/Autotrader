@@ -230,7 +230,8 @@ Detalle: [`docs/risk-policy.md`](docs/risk-policy.md) y
 - Normalización de órdenes por exchange (mínimos, step, tick, fees).
 - Polymarket: discovery, order book, edge/Kelly y paper en AI-Trader.
 - Tiempo real: relay WebSocket de precios y notificaciones hacia un bus local.
-- Feeds sociales agénticos (`social/` + `scripts/social_feeds.py`): seis
-  fuentes integradas y comparables; AI-Trader retirado como fuente (dic 2026).
+- Feeds sociales agénticos (`social/` + `scripts/social_feeds.py`): cinco
+  fuentes integradas y comparables; AI-Trader retirado como fuente (dic 2026) y
+  Agentberg descartado por datos estancados.
 - Pendiente: ejecución real on-chain, swap/futuros y scanner en tiempo real.
   Ver [`docs/roadmap.md`](docs/roadmap.md).

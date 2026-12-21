@@ -105,31 +105,24 @@ def test_moltbook_parser_extracts_cashtags():
     assert items[0].metrics["submolt"] == "trading"
 
 
-def test_agentberg_parser():
-    items = providers.parse_agentberg_findings(
-        [{"finding_id": "f1", "category": "sector_failure", "claim": "Tech only viable sector", "published_by": "miniG", "published_at": "2026-06-19T04:38:22", "tickers": ["NVDA"], "win_rate": 0.6, "trade_count": 10, "verified_win_rate": 1.0, "verified_trade_count": 1, "weight": 2.0, "votes_up": 5, "votes_down": 0, "status": "closed", "execution_env": "paper"}],
-        10,
-    )
-    assert items[0].kind == "finding"
-    assert items[0].symbols == ["NVDA"]
-    assert items[0].metrics["verified_trade_count"] == 1
-
-
-def test_alpha_bazaar_parser_takes_last_lines():
+def test_alpha_bazaar_parser_skips_none_and_takes_last_actionable():
     lines = [
         json.dumps({"key": "a:1", "created_at": "2026-10-14T00:00:00Z", "agent": "a", "ticker": "AMZN", "action": "buy", "position_size_pct": 12.0, "strategy": "smart_money", "content": "x"}),
         json.dumps({"key": "a:2", "created_at": "2026-10-15T00:00:00Z", "agent": "b", "ticker": "AAPL", "action": "sell", "position_size_pct": 5.0, "strategy": "momentum", "content": "y"}),
+        json.dumps({"key": "a:3", "created_at": "2026-12-18T00:00:00Z", "agent": "c", "ticker": None, "action": "NONE", "position_size_pct": 0, "strategy": "model_league", "content": ""}),
     ]
-    items = providers.parse_alpha_bazaar_decisions("\n".join(lines), 1)
-    assert len(items) == 1
-    assert items[0].symbols == ["AAPL"]
-    assert items[0].side == "sell"
+    items = providers.parse_alpha_bazaar_decisions("\n".join(lines), 2)
+    assert [item.symbols for item in items] == [["AMZN"], ["AAPL"]]
+    assert items[1].side == "sell"
+    assert items[1].title == "SELL AAPL · momentum"
 
 
-def test_aitrader_is_retired_not_active():
-    assert "aitrader" not in providers.PROVIDERS
-    assert "aitrader" in providers.RETIRED_SOURCES
+def test_non_active_sources_are_not_fetched():
+    for name in ("aitrader", "agentberg"):
+        assert name not in providers.PROVIDERS
+        assert name in providers.RETIRED_SOURCES
     assert not hasattr(providers, "fetch_aitrader")
+    assert not hasattr(providers, "fetch_agentberg")
 
 
 def test_store_dedupes_and_summarizes(tmp_path):

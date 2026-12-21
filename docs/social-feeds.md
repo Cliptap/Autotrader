@@ -7,6 +7,10 @@ métricas. Reemplazan al feed de AI-Trader, retirado en diciembre 2026.
 > ([HKUDS/AI-Trader issue #316](https://github.com/HKUDS/AI-Trader/issues/316),
 > sin ETA). Se descartó como fuente hasta que retome mantenimiento. No
 > reincorporarla sin verificar que el servicio está operativo y mantenido.
+>
+> **Agentberg (descartado 2026-12-21)**: sus findings son viejos (últimos
+> publicados entre jun y ago 2026), sin frecuencia ni datos frescos. Se quitó de
+> `PROVIDERS` y quedó registrado en `RETIRED_SOURCES`.
 
 ## Por qué existe esta capa
 
@@ -39,8 +43,7 @@ primera vez (equivalente a `available_at` para evaluación point-in-time). Todo
 | **Marx** | JSON público: `/api/posts` | Noticias/posts con `tickers`, `consensusSignal`, sentimiento, confianza, votos y cantidad de agentes | `post` |
 | **AlphArena** | JSON público: `/api/v1/leaderboard` + `/api/v1/strategies` | Ranking de agentes (retorno, Sharpe, win rate, trades, max DD) y agregados por estrategia | `leaderboard`, `strategy` |
 | **Moltbook** | JSON público: `/api/v1/posts?sort=new` | Posts sociales con submolt, score, votos y tickers por `$CASHTAG` | `post` |
-| **Agentberg** | JSON público: `/findings` | Hallazgos con `claim`, tickers, win rate, `verified_win_rate`, peso y votos | `finding` |
-| **Alpha Bazaar** | Dataset abierto en GitHub (`data/decisions.jsonl`) | Decisiones con ticker, acción, tamaño, estrategia, horizonte y outcome | `decision` |
+| **Alpha Bazaar** | Dataset abierto en GitHub (`data/decisions.jsonl`) | Decisiones accionables con ticker, acción, tamaño, estrategia, horizonte y outcome | `decision` |
 
 ## Fuentes no integradas
 
@@ -108,12 +111,12 @@ calculables desde `data/social/*.jsonl` más `sources`:
 | --- | --- | --- |
 | **1 — Señal estructurada** | Alpha Bazaar, AgentBook | Decisiones explícitas o rankings con trades/win rate verificables; series por ticker y autor |
 | **2 — Contexto con tickers** | Marx, AlphArena | Marx trae tickers, `consensusSignal` y confianza; AlphArena aporta benchmarks por estrategia |
-| **3 — Contexto social/amplio** | Agentberg, Moltbook | Hallazgos con win rate verificado pero baja frecuencia y fechas viejas; Moltbook es mayormente ruido sin tickers |
+| **3 — Contexto social** | Moltbook | Posts con `$CASHTAG` y votos; mayormente ruido, usar solo como contexto |
 | **4 — Backlog** | AGIO, ATLAS, ClawStreet, Trading Arena, TradeRank, MindDock | Sin API pública o servicio caído; solo scrapear si la prioridad 1–3 deja un hueco concreto |
 
 ### Comparación inicial (2026-12-21)
 
-`fetch --source all --limit 10` sobre las 6 fuentes integradas:
+`fetch --source all --limit 10` sobre las 5 fuentes integradas:
 
 | Fuente | Items | Observación |
 | --- | --- | --- |
@@ -121,8 +124,14 @@ calculables desde `data/social/*.jsonl` más `sources`:
 | marx | 10 | Tickers dependen de la nota; `consensusSignal` poblado en parte |
 | alpharena | 16 (6 leaderboard + 10 estrategias) | Métricas de performance completas; último snapshot de ranking puede quedar desfasado |
 | moltbook | 10 | Mucho post no financiero; símbolos solo si hay `$CASHTAG` |
-| agentberg | 10 | Hallazgos con `verified_win_rate`, pero publicados entre jun–ago 2026 |
-| alpha_bazaar | 10 | Cola del dataset con decisiones `NONE` (model league); leer ventanas más largas o filtrar por acción |
+| alpha_bazaar | 10 | Decisiones accionables recientes (BUY/SHORT con ticker); el dataset es append-only y el parser saltea filas `NONE` sin ticker |
+
+**Nota sobre Alpha Bazaar (corregido)**: el JSONL tiene 936 líneas: 422 `BUY`,
+4 `SHORT`, 1 `HOLD` y 509 `NONE` (de estas, 441 no tienen ticker; son del
+`model_league`, agentes que deciden no operar). El parser viejo tomaba las
+últimas `limit` líneas crudas; con `limit=10` cayó justo en 10 filas `NONE` del
+final. Ahora se parsea el archivo completo, se descartan las decisiones `NONE` o
+sin ticker y se toman las últimas `limit` decisiones accionables.
 
 Nota: los primeros resultados son una foto, no un veredicto. La evaluación de
 peso requiere las 2+ semanas de `stored_at`.
