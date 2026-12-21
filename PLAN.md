@@ -50,7 +50,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 ## P5 — Agente supervisor
 
 - [ ] **P5.1** Agente investigador headless (ficha → backtest → revisión adversarial)
-- [ ] **P5.2** Journal, dashboard y alertas de incidentes
+- [x] **P5.2** Journal, dashboard y alertas de incidentes (`scripts/daily_brief.py` + comando `/daily-review`)
 
 ## P6 — Consenso / copy como señal medida
 

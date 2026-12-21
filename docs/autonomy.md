@@ -102,6 +102,23 @@ Cada compra, venta y error de `trader.py` se envía a ntfy si
 `CLIPTAP_NTFY_TOPIC` está definido. Los stops del `risk_engine` se registran en
 `state/risk-log.jsonl`.
 
+## Agente supervisor (headless)
+
+El brief diario se arma sin LLM:
+
+```bash
+python scripts/daily_brief.py     # escribe .opencode/knowledge/DAILY_BRIEF.md
+```
+
+Para que el agente lo revise sin abrir la TUI, correrlo por cron con
+`opencode run` (un proceso por día, no cada 5 minutos):
+
+```bash
+opencode run "Lee .opencode/commands/daily-review.md y ejecutalo: genera el brief diario, revisa breakers, posiciones y veredicto, y escribe el handoff."
+```
+
+El agente no recibe claves de ejecución real: solo lee y escribe markdown.
+
 ## Frenar todo
 
 ```python
