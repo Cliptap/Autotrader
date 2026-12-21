@@ -23,6 +23,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   Reporte: `research/reports/p6-consensus-alpha-bazaar-2026-12-21.md`.
 - Fetch horario de social feeds programado en Task Scheduler (`AutotraderSocialFeeds`)
   para acumular snapshots point-in-time del consenso multi-feed.
+- P4.3 forward test en paper corriendo: `state/paper.json` inicializado en
+  $10,000, `trader.py --once` programado cada hora (`AutotraderPaperTrader`),
+  `reconcile.py` limpio (0 diferencias).
 - Actualizado: 2026-12-21
 
 ## P0 — Fundación de datos (bloqueante)
@@ -61,7 +64,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - [x] **P4.2** Scheduler 24/7 documentado (Docker/systemd/Task Scheduler) + notificaciones ntfy
 - [ ] **P4.3** 4 semanas en paper/sandbox sin intervención; `reconcile.py` limpio
   - Replay retrospectivo del executor (`scripts/replay_trader.py`): +12,94%, Sharpe 0,46, DD 10,14%, 139 cierres en journal, 0 días bloqueados. Consistente con el motor de research (+14,53%).
-  - Forward test iniciado 2026-12-21; plano hasta que TSMOM detecte un breakout.
+  - Forward test iniciado 2026-12-21 en paper local ($10,000, sin posiciones hasta
+    que TSMOM detecte un breakout). Tarea horaria `AutotraderPaperTrader`;
+    `reconcile.py` sin diferencias; planes de validación testnet archivados en
+    `state/positions.testnet-2026-11-26.json`.
 
 ## P5 — Agente supervisor
 

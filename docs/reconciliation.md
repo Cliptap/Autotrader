@@ -13,9 +13,11 @@ descuadre es una decisión, no un script.
 | Fuente | Dónde vive | Qué representa |
 | --- | --- | --- |
 | Planes | `state/positions.json` | Lo que el motor de riesgo protege |
-| Paper | `GET /api/positions` | El libro simulado |
+| Paper | `state/paper.json` | El libro del `PaperVenue` local (`trader.py`) |
 | Venue | CCXT (saldos) / Alpaca (posiciones) | El libro real |
 | Journal | `state/trades.csv` | Lo que quedó registrado |
+
+AI-Trader (retirado en 2026-12) ya no se consulta: el libro paper es local.
 
 ## Qué compara
 
@@ -106,6 +108,6 @@ Nunca en automático. Siempre con evidencia del venue.
   salir del sistema, va a seguir figurando hasta que la cierres o la registres.
 - **No conoce órdenes en vuelo.** Una orden `new` en Alpaca cambia la posición
   cuando se llena; correr el reporte dos veces puede dar resultados distintos.
-- **Depende de la API.** Si AI-Trader no responde, `paper_unavailable` y el
-  resto del reporte sigue siendo válido.
+- **No lee la API.** Si falta `state/paper.json`, `paper_unavailable` y el resto
+  del reporte sigue siendo válido.
 - **No corrige.** Esa es la característica, no la limitación.

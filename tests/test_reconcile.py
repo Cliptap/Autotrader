@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -43,6 +44,22 @@ def trade(symbol: str, closed_at: datetime, side: str = "long") -> metrics.Trade
 
 def kinds(findings: list[r.Finding]) -> set[str]:
     return {finding.kind for finding in findings}
+
+
+def test_load_paper_book_returns_none_when_missing(tmp_path):
+    assert r.load_paper_book(tmp_path / "paper.json") is None
+
+
+def test_load_paper_book_maps_local_paper_positions(tmp_path):
+    path = tmp_path / "paper.json"
+    path.write_text(
+        json.dumps({"cash": 9000.0, "positions": {"BTC/USDT": {"qty": 0.01}, "ETH/USDT": {"qty": 0}}}),
+        encoding="utf-8",
+    )
+    rows = r.load_paper_book(path)
+    assert rows == [
+        {"symbol": "BTC", "market": "crypto", "quantity": 0.01, "source": "self", "side": "long"}
+    ]
 
 
 # ─── plans vs venue ───────────────────────────────────

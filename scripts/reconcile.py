@@ -6,9 +6,11 @@ discrepancy is a decision for the operator, not for a script.
 
 Sources:
     plans     state/positions.json      what the risk engine protects
-    paper     AI-Trader /api/positions  the simulated book
+    paper     state/paper.json          the local PaperVenue book (trader.py)
     venue     CCXT balances / Alpaca positions  the real book
     journal   state/trades.csv          what actually got recorded
+
+AI-Trader was retired in 2026-12 and is no longer consulted.
 
 Usage:
     python scripts/reconcile.py
@@ -27,7 +29,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import urllib.request
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,10 +37,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from env import env, load_env  # noqa: E402
+from env import load_env  # noqa: E402
 
-AI_TRADER_BASE = "https://ai4trade.ai/api"
 DEFAULT_PLANS = ROOT / "state" / "positions.json"
+DEFAULT_PAPER = ROOT / "state" / "paper.json"
 DEFAULT_JOURNAL = ROOT / "state" / "trades.csv"
 JOURNAL_WINDOW_HOURS = 24
 
@@ -215,19 +216,32 @@ def reconcile(
 
 
 # ─── GATHER ───────────────────────────────────────────
-def fetch_paper_positions() -> list[dict[str, Any]] | None:
-    token = env("CLIPTAP_AI_TOKEN")
-    if not token:
+def load_paper_book(path: Path) -> list[dict[str, Any]] | None:
+    """Read local PaperVenue positions as reconcile-ready paper rows."""
+    if not path.is_file():
         return None
-    request = urllib.request.Request(
-        f"{AI_TRADER_BASE}/positions", headers={"Authorization": f"Bearer {token}"}
-    )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
-            data = json.loads(response.read().decode("utf-8"))
-    except Exception:  # noqa: BLE001
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
-    return data.get("positions", [])
+    positions: list[dict[str, Any]] = []
+    for symbol, position in (state.get("positions") or {}).items():
+        try:
+            qty = float(position.get("qty") or 0.0)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if qty <= 0:
+            continue
+        positions.append(
+            {
+                "symbol": str(symbol).split("/")[0],
+                "market": "crypto",
+                "quantity": qty,
+                "source": "self",
+                "side": "long",
+            }
+        )
+    return positions
 
 
 def load_plans(path: Path) -> list[dict[str, Any]]:
@@ -342,10 +356,10 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     findings: list[Finding] = []
 
-    paper = fetch_paper_positions()
+    paper = load_paper_book(Path(args.paper))
     if paper is None:
         findings.append(
-            Finding("paper_unavailable", "warn", "ai-trader", "sin token o sin conexión")
+            Finding("paper_unavailable", "warn", "local", f"no se pudo leer {args.paper}")
         )
         paper = []
 
@@ -387,6 +401,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Reconcilia paper, venue y journal.")
     parser.add_argument("--plans", default=str(DEFAULT_PLANS))
+    parser.add_argument("--paper", default=str(DEFAULT_PAPER))
     parser.add_argument("--journal", default=str(DEFAULT_JOURNAL))
     parser.add_argument("--tolerance", type=float, default=0.005, help="tolerancia relativa de cantidad")
     parser.add_argument("--json", action="store_true")
