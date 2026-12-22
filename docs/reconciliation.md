@@ -31,9 +31,25 @@ Para cada plan activo (`open` o `closing`):
 | `plan_qty_short` | warn | Hay menos cantidad que la registrada |
 | `plan_qty_extra` | info | Hay más cantidad que la registrada |
 | `plan_qty_unknown` | warn | No se pudo leer el venue (sin claves, sin red) |
+| `order_in_flight` | info | Hay una orden abierta (`new`, `partially_filled`, etc.) para ese venue+símbolo; la posición puede estar en tránsito |
+| `venue_orders_unavailable` | warn | No se pudieron leer las órdenes abiertas del venue; el resto de la reconciliación sigue |
 
 En CCXT spot no existen "posiciones": se compara contra el saldo libre del
 activo base (`BTC/USDT` → `BTC`). En Alpaca se compara contra la posición real.
+
+Para evitar falsos positivos entre dos corridas mientras una orden está en
+vuelo, `reconcile()` acepta `venue_orders` (opcional). Si un plan activo tiene
+una orden con estado abierto (`new`, `partially_filled`, `open`, `pending` o
+`accepted`) en su venue y símbolo, se emite `order_in_flight` (info) en lugar de
+`plan_missing_at_venue`, `plan_qty_short`, `plan_qty_unknown` o
+`plan_qty_extra` para ese plan. Los demás símbolos se siguen verificando; las
+órdenes con estado no abierto (`filled`, `canceled`, `rejected`) se ignoran y
+las órdenes de símbolos sin plan activo no se reportan.
+
+`cmd_run` obtiene las órdenes abiertas de forma read-only: Alpaca vía
+`GET /v2/orders?status=open` y CCXT vía `fetch_open_orders(symbol)` por cada
+símbolo activo (respetando `CCXT_SANDBOX`). Si la consulta falla, se agrega una
+advertencia `venue_orders_unavailable` y la reconciliación continúa.
 
 ### Venue contra planes
 
@@ -92,6 +108,8 @@ Nunca en automático. Siempre con evidencia del venue.
 | `paper_without_plan` | Registrar el plan si la posición es propia y sigue viva |
 | `plan_without_paper` | Verificar si la señal paper se publicó; si no, publicarla |
 | `journal_missing` | Agregar la fila al journal con el precio de salida real |
+| `order_in_flight` | Esperar fill/cancelación y volver a correr `reconcile.py`; no duplicar el plan ni enviar otro cierre |
+| `venue_orders_unavailable` | Revisar credenciales/red del venue; mientras tanto, confirmar órdenes a mano antes de decidir |
 
 ## Cuándo correrlo
 
@@ -106,8 +124,10 @@ Nunca en automático. Siempre con evidencia del venue.
 
 - **No ve intenciones.** Si hay una posición real sin plan porque decidiste
   salir del sistema, va a seguir figurando hasta que la cierres o la registres.
-- **No conoce órdenes en vuelo.** Una orden `new` en Alpaca cambia la posición
-  cuando se llena; correr el reporte dos veces puede dar resultados distintos.
-- **No lee la API.** Si falta `state/paper.json`, `paper_unavailable` y el resto
-  del reporte sigue siendo válido.
+- **Órdenes en vuelo:** se detectan y suprimen el reclamo de posición faltante o
+  corta mientras la orden está abierta; las órdenes de símbolos sin plan activo
+  no se reportan. Una consulta fallida se avisa con `venue_orders_unavailable`.
+- **No lee la API de órdenes si no está configurada.** Si faltan claves o el
+  endpoint falla, el reporte sigue siendo válido para las posiciones y el
+  journal, con la advertencia correspondiente.
 - **No corrige.** Esa es la característica, no la limitación.

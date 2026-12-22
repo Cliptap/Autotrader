@@ -10,6 +10,7 @@ These checks live outside the LLM and block new entries when:
 from __future__ import annotations
 
 import csv
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,10 +18,30 @@ ROOT = Path(__file__).resolve().parent
 STATE_DIR = ROOT / "state"
 HALT_FILE = STATE_DIR / "HALT"
 DEFAULT_JOURNAL = STATE_DIR / "trades.csv"
+HALT_ENV = "TRADING_HALTED"
+TRUE_VALUES = {"1", "true", "yes", "on"}
+
+
+def halt_env_active(env_var: str = HALT_ENV) -> bool:
+    return os.environ.get(env_var, "").strip().lower() in TRUE_VALUES
+
+
+def halt_reason(halt_path: Path | None = None) -> str | None:
+    """Return why trading is halted, or None when entries are allowed."""
+    target = Path(halt_path or HALT_FILE)
+    if target.exists():
+        return f"HALT file: {target}"
+    if halt_env_active():
+        return f"{HALT_ENV}=true"
+    return None
 
 
 def is_halted(halt_path: Path | None = None) -> bool:
-    return Path(halt_path or HALT_FILE).exists()
+    return halt_reason(halt_path) is not None
+
+
+def halt_active(halt_path: Path | None = None) -> bool:
+    return is_halted(halt_path)
 
 
 def set_halt(reason: str, halt_path: Path | None = None) -> Path:

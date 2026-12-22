@@ -30,6 +30,12 @@ import ccxt
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+import risk_controls  # noqa: E402
+
 # ── Config ──────────────────────────────────────────────────────────────────
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH)
@@ -210,6 +216,44 @@ def _get_exchange() -> ccxt.Exchange:
 
 
 # ── Safety helpers ──────────────────────────────────────────────────────────
+
+def halt_reason(halt_path: Path | None = None) -> str | None:
+    """Return why the kill switch is active, or None when entries are allowed."""
+    if risk_controls.halt_env_active():
+        return f"{risk_controls.HALT_ENV}=true"
+    if halt_path is not None:
+        candidates = (Path(halt_path),)
+    else:
+        candidates = (REPO_ROOT / "state" / "HALT", Path.cwd() / "state" / "HALT")
+    seen: set[str] = set()
+    for path in candidates:
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        if path.exists():
+            return f"HALT file: {path}"
+    return None
+
+
+def halt_active(halt_path: Path | None = None) -> bool:
+    return halt_reason(halt_path) is not None
+
+
+def _check_halt() -> dict | None:
+    reason = halt_reason()
+    if reason is None:
+        return None
+    return {
+        "error": "HALTED",
+        "message": (
+            f"Trading is halted by kill switch ({reason}). "
+            "New orders are blocked; cancels and risk-reducing closes remain allowed."
+        ),
+        "halted": True,
+        "reason": reason,
+    }
+
 
 def _check_live() -> dict | None:
     """Returns an error dict if live execution is not allowed, else None."""
@@ -529,7 +573,12 @@ def _validate_pre_trade(
     or an error dict if any gate blocks the order.
     Gates run in order of severity — first failure wins.
     """
-    # Gate 0: Live execution armed?
+    # Gate 0: Kill switch active?
+    err = _check_halt()
+    if err:
+        return err
+
+    # Gate 0b: Live execution armed?
     err = _check_live()
     if err:
         return err
@@ -603,6 +652,8 @@ def exchange_info() -> dict:
         "dry_run": DRY_RUN,
         "sandbox": SANDBOX,
         "authenticated": bool(API_KEY),
+        "halted": halt_active(),
+        "halt_reason": halt_reason(),
         "clock_ok": _clock_ok,
         "clock_offset_ms": _clock_offset_ms,
         "live_armed": _live_armed,
@@ -757,6 +808,10 @@ def create_order(
         quantity: Amount in base currency (e.g. 0.01 BTC)
         limit_price: Optional limit price. Omit for market order.
     """
+    halt_err = _check_halt()
+    if halt_err:
+        return halt_err
+
     side = side.lower()
     if side not in ("buy", "sell"):
         return {"error": "INVALID_SIDE", "message": "Side must be 'buy' or 'sell'."}
@@ -903,6 +958,10 @@ def create_oco_order(
         stop_loss_trigger: Trigger price for stop-loss
         stop_loss_limit: Limit price for stop-loss (optional, omit for stop-market)
     """
+    halt_err = _check_halt()
+    if halt_err:
+        return halt_err
+
     side = side.lower()
     if side not in ("buy", "sell"):
         return {"error": "INVALID_SIDE", "message": "Side must be 'buy' or 'sell'."}
@@ -1045,6 +1104,10 @@ def create_bracket_order(
         stop_loss_limit: Limit price for stop-loss (optional)
         limit_price: Optional limit price for entry. Omit for market entry.
     """
+    halt_err = _check_halt()
+    if halt_err:
+        return halt_err
+
     side = side.lower()
     if side not in ("buy", "sell"):
         return {"error": "INVALID_SIDE", "message": "Side must be 'buy' or 'sell'."}

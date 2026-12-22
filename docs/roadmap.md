@@ -19,7 +19,7 @@ por qué importan y cómo se cierran.
 | Métricas automáticas y journal | Listo (`scripts/metrics.py` + tests) |
 | Backtester | Listo (`scripts/backtest.py` + tests) |
 | Reconciliación paper ↔ real | Listo (`scripts/reconcile.py` + tests) |
-| Kill switch global | Parcial: `preflight.py` detecta `state/HALT` |
+| Kill switch global | Listo: `state/HALT`/`TRADING_HALTED` en preflight, trader y MCP CCXT |
 
 ---
 
@@ -48,7 +48,7 @@ y una pérdida arbitraria.
 
 - [x] cierre automático y persistente
 - [x] idempotencia entre reinicios
-- [ ] integración opcional con el journal (cerrar el plan actualiza el dashboard)
+- [x] integración con el journal (cerrar el plan agrega una fila idempotente y actualiza el dashboard)
 - [ ] cierre por cantidad exacta del venue en fills parciales
 - [x] prueba manual en testnet documentada con fecha y resultado
       (2026-11-26, ver [`risk-engine.md`](risk-engine.md#validación-en-testnet))
@@ -68,8 +68,8 @@ y una pérdida arbitraria.
 **Criterios de aceptación.**
 
 - [x] `preflight.py` detecta `state/HALT` y bloquea la sesión
-- [ ] las herramientas de ejecución consultan `HALT` antes de enviar una orden
-- [ ] el estado se informa en `/trading-scan`
+- [x] las herramientas de ejecución consultan `HALT` antes de enviar una orden
+- [x] el estado se informa en `/trading-scan`
 
 ### 1.3 Reconciliación paper ↔ real
 
@@ -89,7 +89,7 @@ detecta.
 
 **Pendiente dentro del mismo ítem.**
 
-- [ ] detectar órdenes en vuelo (`new` / `partially_filled`) para evitar
+- [x] detectar órdenes en vuelo (`new` / `partially_filled`) para evitar
       falsos positivos entre dos corridas
 - [ ] comparar también contra `risk-log.jsonl` para auditar cierres
 - [ ] programarlo junto al motor (check diario) y publicar el resultado en el
@@ -120,7 +120,7 @@ de memoria.
 **Pendiente dentro del mismo ítem.**
 
 - [ ] importar el formato markdown histórico de `knowledge/trade-log/`
-- [ ] que el motor de riesgo agregue la fila al cerrar (hoy es manual)
+- [x] que el motor de riesgo agregue la fila al cerrar
 - [ ] slippage real y funding como columnas separadas
 - [ ] comparación automática contra benchmark (BTC / SPY)
 

@@ -18,6 +18,16 @@ números lo justifican, nunca cuando la tesis suena convincente**.
 `.` Los modos son independientes por mercado. Se puede estar en `paper` para
 crypto y `stocks-paper` para acciones al mismo tiempo.
 
+## Kill switch (HALT)
+
+`state/HALT` o `TRADING_HALTED=true` bloquean nuevas entradas en todas las capas:
+`trader.py` (`entry_gates`) y el MCP de CCXT (`create_order`,
+`create_oco_order` y `create_bracket_order` devuelven `HALTED`).
+`scripts/preflight.py` falla si existe `state/HALT`. Cancelar órdenes, leer
+estado y el `risk_engine.py` siguen permitidos para poder reducir riesgo.
+`/trading-scan` reporta si el HALT está activo; no se remueve sin revisión
+humana.
+
 ---
 
 ## 1. Research

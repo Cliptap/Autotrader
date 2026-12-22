@@ -45,6 +45,9 @@ DEFAULT_JOURNAL = ROOT / "state" / "trades.csv"
 JOURNAL_WINDOW_HOURS = 24
 
 ACTIVE_STATUSES = ("open", "closing")
+IN_FLIGHT_ORDER_STATUSES = frozenset(
+    {"new", "partially_filled", "open", "pending", "pending_new", "accepted"}
+)
 
 
 @dataclass
@@ -69,6 +72,62 @@ def _parse_dt(value: str | None) -> datetime | None:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
+def _normalize_in_flight_orders(
+    venue_orders: dict[str, list[dict[str, Any]]] | None,
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    lookup: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for venue, orders in (venue_orders or {}).items():
+        for order in orders or []:
+            if not isinstance(order, dict):
+                continue
+            status = str(order.get("status") or "").strip().lower()
+            if status not in IN_FLIGHT_ORDER_STATUSES:
+                continue
+            raw_symbol = order.get("symbol")
+            if not raw_symbol:
+                continue
+            qty = order.get("qty")
+            if qty is None:
+                qty = order.get("quantity")
+            if qty is None:
+                qty = order.get("amount")
+            normalized = {
+                "id": order.get("id"),
+                "client_order_id": order.get("client_order_id") or order.get("clientOrderId"),
+                "status": status,
+                "side": order.get("side"),
+                "qty": qty,
+                "symbol": base_symbol(str(raw_symbol)),
+                "order_type": order.get("order_type") or order.get("type"),
+            }
+            lookup.setdefault((str(venue).lower(), normalized["symbol"]), []).append(normalized)
+    return lookup
+
+
+def _describe_in_flight_orders(orders: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
+    for order in orders:
+        fields: list[str] = []
+        if order.get("id"):
+            fields.append(f"id={order['id']}")
+        if order.get("client_order_id") and order.get("client_order_id") != order.get("id"):
+            fields.append(f"client_id={order['client_order_id']}")
+        if order.get("status"):
+            fields.append(f"status={order['status']}")
+        if order.get("side"):
+            fields.append(f"side={order['side']}")
+        qty = order.get("qty")
+        if qty is not None:
+            try:
+                fields.append(f"qty={float(qty):g}")
+            except (TypeError, ValueError):
+                fields.append(f"qty={qty}")
+        if order.get("order_type"):
+            fields.append(f"type={order['order_type']}")
+        parts.append(" ".join(fields) or "orden sin detalle")
+    return ", ".join(parts)
+
+
 # ─── CORE ─────────────────────────────────────────────
 def reconcile(
     plans: list[dict[str, Any]],
@@ -76,10 +135,12 @@ def reconcile(
     venue_positions: dict[str, list[dict[str, Any]]],
     journal_trades: list[Any],
     tolerance: float = 0.005,
+    venue_orders: dict[str, list[dict[str, Any]]] | None = None,
 ) -> list[Finding]:
     """Compare the four books. ``venue_positions`` maps venue -> [{symbol, qty}]."""
     findings: list[Finding] = []
     active = [plan for plan in plans if plan.get("status") in ACTIVE_STATUSES]
+    in_flight_lookup = _normalize_in_flight_orders(venue_orders)
 
     venue_lookup: dict[tuple[str, str], float] = {}
     for venue, positions in venue_positions.items():
@@ -89,6 +150,17 @@ def reconcile(
     for plan in active:
         symbol = base_symbol(plan["symbol"])
         key = (plan["venue"], symbol)
+        in_flight = in_flight_lookup.get((str(plan["venue"]).lower(), symbol))
+        if in_flight:
+            findings.append(
+                Finding(
+                    "order_in_flight",
+                    "info",
+                    f"{plan['venue']}:{symbol}",
+                    f"plan {plan['id']} con orden en vuelo: {_describe_in_flight_orders(in_flight)}",
+                )
+            )
+            continue
         expected = float(plan["qty"])
         actual = venue_lookup.get(key)
 
@@ -293,6 +365,59 @@ def gather_venue_positions(plans: list[dict[str, Any]]) -> tuple[dict[str, list[
     return result, findings
 
 
+def gather_venue_orders(
+    plans: list[dict[str, Any]],
+) -> tuple[dict[str, list[dict[str, Any]]], list[Finding]]:
+    """Read open orders for active plan venues; never fails the reconcile."""
+    import risk_engine
+
+    findings: list[Finding] = []
+    result: dict[str, list[dict[str, Any]]] = {}
+    venues: dict[str, set[str]] = {}
+    for plan in plans:
+        if plan.get("status") in ACTIVE_STATUSES:
+            venues.setdefault(plan["venue"], set()).add(plan["symbol"])
+
+    for venue_name, symbols in venues.items():
+        try:
+            venue = risk_engine.build_venue(venue_name)
+        except Exception as exc:  # noqa: BLE001
+            findings.append(Finding("venue_orders_unavailable", "warn", venue_name, str(exc)))
+            continue
+
+        orders: list[dict[str, Any]] = []
+        if venue_name == "ccxt":
+            for symbol in sorted(symbols):
+                try:
+                    if hasattr(venue, "open_orders"):
+                        fetched = venue.open_orders(symbol)
+                    else:
+                        exchange = getattr(venue, "exchange", None)
+                        fetcher = getattr(exchange, "fetch_open_orders", None)
+                        if not callable(fetcher):
+                            continue
+                        has = getattr(exchange, "has", None)
+                        if isinstance(has, dict) and has.get("fetchOpenOrders") is False:
+                            continue
+                        fetched = fetcher(symbol)
+                    orders.extend(fetched or [])
+                except Exception as exc:  # noqa: BLE001
+                    findings.append(
+                        Finding("venue_orders_unavailable", "warn", venue_name, f"{symbol}: {exc}")
+                    )
+        else:
+            try:
+                fetched = venue.open_orders() if hasattr(venue, "open_orders") else []
+                orders.extend(fetched or [])
+            except Exception as exc:  # noqa: BLE001
+                findings.append(
+                    Finding("venue_orders_unavailable", "warn", venue_name, str(exc))
+                )
+        result[venue_name] = orders
+
+    return result, findings
+
+
 # ─── RENDER ───────────────────────────────────────────
 def counts(findings: list[Finding]) -> dict[str, int]:
     summary = {"error": 0, "warn": 0, "info": 0}
@@ -365,6 +490,8 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     venue_positions, venue_findings = gather_venue_positions(plans)
     findings.extend(venue_findings)
+    venue_orders, order_findings = gather_venue_orders(plans)
+    findings.extend(order_findings)
 
     journal: list[Any] = []
     journal_path = Path(args.journal)
@@ -377,7 +504,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             )
 
     findings.extend(
-        reconcile(plans, paper, venue_positions, journal, tolerance=args.tolerance)
+        reconcile(
+            plans,
+            paper,
+            venue_positions,
+            journal,
+            tolerance=args.tolerance,
+            venue_orders=venue_orders,
+        )
     )
 
     findings.sort(key=lambda f: {"error": 0, "warn": 1, "info": 2}.get(f.severity, 3))

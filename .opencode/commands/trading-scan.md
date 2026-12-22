@@ -19,9 +19,12 @@ Full read-only analysis cycle. No orders are placed in this command.
    - `state/paper.json` (local PaperVenue)
    - `state/positions.json` (risk plans)
    - `python scripts/reconcile.py`
+   - kill switch: check `state/HALT` and `TRADING_HALTED` (also reported by
+     `python scripts/preflight.py --offline`); report active/clear status
 4. Compare yesterday's predictions with what actually happened.
 5. Report:
    - portfolio status: equity, exposure, PnL, stale or unprotected positions
+   - kill switch: `HALT` active (reason) or clear; never clear it from this scan
    - market regime: bullish / bearish / neutral, with evidence
    - top 3 opportunities with thesis, stop, target and R:R
    - positions that need action (stop breached, thesis invalidated)

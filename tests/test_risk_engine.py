@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 from dataclasses import asdict
 from datetime import timedelta
@@ -62,6 +63,7 @@ def isolated_state(tmp_path, monkeypatch):
     monkeypatch.setattr(re, "PLANS_FILE", tmp_path / "positions.json")
     monkeypatch.setattr(re, "LOG_FILE", tmp_path / "risk-log.jsonl")
     monkeypatch.setattr(re, "HALT_FILE", tmp_path / "HALT")
+    monkeypatch.setattr(re, "JOURNAL_FILE", tmp_path / "trades.csv")
     return tmp_path
 
 
@@ -275,3 +277,150 @@ def test_run_cycle_persists_outcomes():
     )
     assert counts == {"sent": 1}
     assert re.load_plans()[0].status == "closing"
+
+
+# ─── journal automático ───────────────────────────────
+def read_journal(path=None) -> list[dict[str, str]]:
+    target = path or re.journal_path()
+    with target.open(newline="", encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
+def test_close_writes_journal_row_with_plan_fields():
+    plan = make_plan(
+        status="closing",
+        close_client_id="rk-x",
+        close_sent_at=re.iso(),
+        close_trigger="stop",
+        opened_at="2026-12-20T10:00:00+00:00",
+        risk_pct=0.5,
+        thesis="breakout thesis",
+        note="note fallback",
+    )
+    venue = FakeVenue(
+        price=90.0,
+        status={"id": "order-1", "status": "filled", "price": 93.8, "fee": {"cost": 0.12}},
+    )
+
+    assert re.process_plan(plan, venue, allow_live=True) == "closed"
+
+    rows = read_journal()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["id"] == f"rk-{plan.id}"
+    assert row["opened_at"] == "2026-12-20T10:00:00+00:00"
+    assert row["closed_at"] == plan.closed_at
+    assert row["symbol"] == "BTC/USDT"
+    assert row["market"] == "crypto"
+    assert row["side"] == "long"
+    assert float(row["qty"]) == pytest.approx(0.01)
+    assert float(row["entry"]) == pytest.approx(100.0)
+    assert float(row["exit"]) == pytest.approx(93.8)
+    assert float(row["fees"]) == pytest.approx(0.12)
+    assert float(row["stop"]) == pytest.approx(95.0)
+    assert float(row["target"]) == pytest.approx(112.0)
+    assert float(row["risk_pct"]) == pytest.approx(0.5)
+    assert row["thesis"] == "breakout thesis"
+    assert "risk_engine" in row["notes"]
+    assert "trigger=stop" in row["notes"]
+    assert "order_id=order-1" in row["notes"]
+
+
+def test_close_without_fee_records_zero_and_uses_plan_note_as_thesis():
+    plan = make_plan(
+        status="closing",
+        close_client_id="rk-x",
+        close_sent_at=re.iso(),
+        note="tsmom signal",
+    )
+    venue = FakeVenue(price=90.0, status={"id": "order-2", "status": "closed", "price": 94.0})
+
+    assert re.process_plan(plan, venue, allow_live=True) == "closed"
+
+    row = read_journal()[0]
+    assert float(row["fees"]) == 0.0
+    assert row["thesis"] == "tsmom signal"
+    assert row["risk_pct"] == ""
+
+
+def test_journal_row_is_not_duplicated_on_restart_or_replay():
+    plan = make_plan(status="closing", close_client_id="rk-x", close_sent_at=re.iso())
+    venue = FakeVenue(price=90.0, status={"id": "order-1", "status": "filled", "price": 93.8})
+
+    assert re.process_plan(plan, venue, allow_live=True) == "closed"
+    assert len(read_journal()) == 1
+
+    # Already closed: skipped.
+    assert re.process_plan(plan, venue, allow_live=True) == "skip"
+    assert len(read_journal()) == 1
+
+    # Crash replay: status is closing again but the journal row already exists.
+    plan.status = "closing"
+    assert re.process_plan(plan, venue, allow_live=True) == "closed"
+    assert len(read_journal()) == 1
+
+
+def test_retry_wait_and_failed_close_do_not_write_journal():
+    old = (re.utcnow() - timedelta(seconds=120)).isoformat()
+    plan = make_plan(status="closing", close_client_id="rk-x", close_sent_at=old)
+    venue = FakeVenue(price=90.0, status=None)
+
+    assert re.process_plan(plan, venue, allow_live=True) == "retry"
+    assert not re.journal_path().exists()
+
+    canceled = make_plan(
+        id="p-canceled",
+        status="closing",
+        close_client_id="rk-y",
+        close_sent_at=re.iso(),
+        attempts=2,
+    )
+    assert re.process_plan(
+        canceled,
+        FakeVenue(price=90.0, status={"id": "order-3", "status": "canceled"}),
+        allow_live=True,
+    ) == "rejected"
+    assert not re.journal_path().exists()
+
+
+def test_closed_plan_without_journal_row_is_backfilled_once():
+    plan = make_plan(status="closed", closed_at=re.iso(), exit_price=93.8)
+    venue = FakeVenue(price=90.0)
+
+    assert re.process_plan(plan, venue, allow_live=True) == "skip"
+    assert len(read_journal()) == 1
+    assert read_journal()[0]["id"] == f"rk-{plan.id}"
+
+    assert re.process_plan(plan, venue, allow_live=True) == "skip"
+    assert len(read_journal()) == 1
+
+
+def test_run_cycle_close_appends_one_journal_row():
+    re.save_plans(
+        [make_plan(status="closing", close_client_id="rk-x", close_sent_at=re.iso())]
+    )
+    venue = FakeVenue(price=90.0, status={"id": "order-1", "status": "filled", "price": 93.8})
+
+    counts = re.run_cycle(
+        allow_live=True,
+        dry_run=False,
+        close_on_target=True,
+        verbose=False,
+        venues={"ccxt": venue},
+    )
+    assert counts == {"closed": 1}
+    assert re.load_plans()[0].status == "closed"
+    rows = read_journal()
+    assert len(rows) == 1
+    assert rows[0]["id"] == "rk-p-test-1"
+
+    counts = re.run_cycle(
+        allow_live=True,
+        dry_run=False,
+        close_on_target=True,
+        verbose=False,
+        venues={"ccxt": venue},
+    )
+    assert counts == {"skip": 1}
+    assert len(read_journal()) == 1
+

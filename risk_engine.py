@@ -32,6 +32,7 @@ Exit codes for ``check``:
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -50,9 +51,29 @@ from env import env, env_float, env_int, load_env  # noqa: E402
 from exchange_rules import min_orderable_qty, normalize_amount, rules_from_market  # noqa: E402
 
 STATE_DIR = ROOT / "state"
+_DEFAULT_STATE_DIR = STATE_DIR
 PLANS_FILE = STATE_DIR / "positions.json"
 LOG_FILE = STATE_DIR / "risk-log.jsonl"
 HALT_FILE = STATE_DIR / "HALT"
+JOURNAL_FILE = STATE_DIR / "trades.csv"
+_DEFAULT_JOURNAL_FILE = JOURNAL_FILE
+JOURNAL_HEADER = [
+    "id",
+    "opened_at",
+    "closed_at",
+    "symbol",
+    "market",
+    "side",
+    "qty",
+    "entry",
+    "exit",
+    "fees",
+    "stop",
+    "target",
+    "risk_pct",
+    "thesis",
+    "notes",
+]
 
 MARKETS = ("crypto", "us-stock")
 VENUES = ("ccxt", "alpaca")
@@ -94,6 +115,11 @@ class Plan:
     attempts: int = 0
     last_error: str | None = None
     note: str = ""
+    risk_pct: float | None = None
+    thesis: str = ""
+    meta: dict[str, Any] = field(default_factory=dict)
+    close_trigger: str | None = None
+    close_fee: float | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -185,6 +211,132 @@ def log_event(plan: Plan | None, action: str, **extra: Any) -> None:
         handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+# ─── JOURNAL ──────────────────────────────────────────
+def journal_path() -> Path:
+    """Resolve state/trades.csv, honouring either STATE_DIR or JOURNAL_FILE patches."""
+    if JOURNAL_FILE == _DEFAULT_JOURNAL_FILE and STATE_DIR != _DEFAULT_STATE_DIR:
+        return STATE_DIR / "trades.csv"
+    return JOURNAL_FILE
+
+
+def journal_row_id(plan: Plan) -> str:
+    return f"rk-{plan.id}"
+
+
+def _journal_ids(path: Path) -> set[str]:
+    if not path.is_file():
+        return set()
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as handle:
+            reader = csv.DictReader(handle)
+            return {
+                (row.get("id") or "").strip()
+                for row in reader
+                if (row.get("id") or "").strip()
+            }
+    except (OSError, csv.Error):
+        return set()
+
+
+def _as_float(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _status_price(status: dict[str, Any]) -> float | None:
+    for key in ("price", "average", "filled_avg_price", "stop_price"):
+        price = _as_float(status.get(key))
+        if price is not None and price > 0:
+            return price
+    return None
+
+
+def _status_fee(status: dict[str, Any]) -> float | None:
+    for key in ("fee", "fees", "fee_cost", "fees_cost"):
+        value = status.get(key)
+        if isinstance(value, dict):
+            cost = _as_float(value.get("cost"))
+            if cost is not None:
+                return cost
+        else:
+            fee = _as_float(value)
+            if fee is not None:
+                return fee
+    return None
+
+
+def append_journal_row(
+    plan: Plan,
+    *,
+    exit_price: float | None = None,
+    fee: float | None = None,
+    notes: str = "",
+) -> bool:
+    """Append one deterministic journal row for a closed plan.
+
+    Returns True when a row was written, False when that plan already has one.
+    """
+    path = journal_path()
+    row_id = journal_row_id(plan)
+    existing = _journal_ids(path)
+    if row_id in existing or plan.id in existing:
+        return False
+
+    meta = plan.meta if isinstance(plan.meta, dict) else {}
+    risk_pct = plan.risk_pct if plan.risk_pct is not None else _as_float(meta.get("risk_pct"))
+    thesis = plan.thesis or str(meta.get("thesis") or "") or plan.note or ""
+    exit_value = exit_price if exit_price is not None else plan.exit_price
+    fee_value = fee if fee is not None else plan.close_fee
+    row = {
+        "id": row_id,
+        "opened_at": plan.opened_at or "",
+        "closed_at": plan.closed_at or iso(),
+        "symbol": plan.symbol,
+        "market": plan.market,
+        "side": plan.side,
+        "qty": plan.qty,
+        "entry": plan.entry,
+        "exit": "" if exit_value is None else exit_value,
+        "fees": 0.0 if fee_value is None else fee_value,
+        "stop": plan.stop,
+        "target": "" if plan.target is None else plan.target,
+        "risk_pct": "" if risk_pct is None else risk_pct,
+        "thesis": thesis,
+        "notes": notes or "risk_engine auto-close",
+    }
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_header = not path.is_file() or path.stat().st_size == 0
+    with path.open("a", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=JOURNAL_HEADER)
+        if write_header:
+            writer.writeheader()
+        writer.writerow({key: row.get(key, "") for key in JOURNAL_HEADER})
+    return True
+
+
+def _close_notes(
+    plan: Plan,
+    state: str,
+    order_id: str | None,
+    previous_error: str | None,
+) -> str:
+    parts = ["risk_engine auto-close"]
+    if plan.close_trigger:
+        parts.append(f"trigger={plan.close_trigger}")
+    if order_id:
+        parts.append(f"order_id={order_id}")
+    if state:
+        parts.append(f"order_status={state}")
+    if previous_error:
+        parts.append(f"prev_error={previous_error}")
+    return "; ".join(parts)
+
+
 # ─── VENUES ───────────────────────────────────────────
 class VenueError(RuntimeError):
     pass
@@ -248,6 +400,18 @@ class CcxtVenue:
     def rules(self, symbol: str):
         return rules_from_market(self.exchange.market(symbol))
 
+    def open_orders(self, symbol: str | None = None) -> list[dict]:
+        """Read-only open orders, for reconcile in-flight detection."""
+        exchange = self.exchange
+        fetcher = getattr(exchange, "fetch_open_orders", None)
+        if not callable(fetcher):
+            return []
+        has = getattr(exchange, "has", None)
+        if isinstance(has, dict) and has.get("fetchOpenOrders") is False:
+            return []
+        orders = fetcher(symbol) if symbol is not None else fetcher()
+        return list(orders or [])
+
     def close(self, plan: Plan, client_id: str) -> dict:
         rules = self.rules(plan.symbol)
         qty = normalize_amount(rules, plan.qty)
@@ -278,6 +442,7 @@ class CcxtVenue:
             "id": order.get("id"),
             "status": order.get("status", "open"),
             "price": order.get("average") or order.get("price"),
+            "fee": order.get("fee"),
         }
 
     def order_status(self, plan: Plan, client_id: str) -> dict | None:
@@ -292,6 +457,7 @@ class CcxtVenue:
             "id": order.get("id"),
             "status": order.get("status", "open"),
             "price": order.get("average") or order.get("price"),
+            "fee": order.get("fee"),
         }
 
 
@@ -349,6 +515,11 @@ class AlpacaVenue:
     def positions(self) -> list[dict[str, Any]]:
         data = self._request("GET", "/v2/positions") or []
         return [{"symbol": item["symbol"], "qty": abs(float(item["qty"]))} for item in data]
+
+    def open_orders(self) -> list[dict[str, Any]]:
+        """Read-only open orders, for reconcile in-flight detection."""
+        data = self._request("GET", "/v2/orders?status=open")
+        return list(data) if isinstance(data, list) else []
 
     def close(self, plan: Plan, client_id: str) -> dict:
         order = self._request(
@@ -414,6 +585,17 @@ def process_plan(
     mutating ``plan`` and calling the venue, so it can be tested with a fake.
     """
     if plan.status in FINAL_STATES:
+        if plan.status == "closed" and plan.exit_price is not None:
+            # Crash recovery: ensure a closed plan has its journal row, once.
+            try:
+                append_journal_row(
+                    plan,
+                    exit_price=plan.exit_price,
+                    fee=plan.close_fee,
+                    notes=_close_notes(plan, "closed", plan.close_order_id, None),
+                )
+            except OSError:
+                pass
         return "skip"
 
     # 1. A close was already sent: only reconcile its final state.
@@ -441,12 +623,28 @@ def process_plan(
 
         state = (status.get("status") or "").lower()
         if state in ("closed", "filled"):
+            previous_error = plan.last_error
+            exit_price = _status_price(status)
+            if exit_price is None:
+                exit_price = plan.last_price if plan.last_price is not None else plan.entry
+            fee = _status_fee(status)
             plan.status = "closed"
             plan.closed_at = iso()
-            plan.exit_price = status.get("price")
+            plan.exit_price = exit_price
+            if fee is not None:
+                plan.close_fee = fee
             plan.close_order_id = status.get("id") or plan.close_order_id
             plan.last_error = None
             log_event(plan, "closed", exit_price=plan.exit_price, order_id=plan.close_order_id)
+            try:
+                append_journal_row(
+                    plan,
+                    exit_price=plan.exit_price,
+                    fee=plan.close_fee,
+                    notes=_close_notes(plan, state, plan.close_order_id, previous_error),
+                )
+            except OSError as exc:
+                log_event(plan, "journal_error", error=str(exc))
             return "closed"
         if state in ("canceled", "cancelled", "expired", "rejected"):
             plan.attempts += 1
@@ -501,6 +699,7 @@ def process_plan(
     client_id = close_client_id(plan)
     plan.close_client_id = client_id
     plan.close_sent_at = iso()
+    plan.close_trigger = trigger
     plan.status = "closing"
     try:
         order = venue.close(plan, client_id)

@@ -93,6 +93,28 @@ confirmación, el siguiente ciclo **consulta** esa orden en lugar de enviar otra
 
 Esto es lo que evita el peor error posible: vender dos veces por un reinicio.
 
+## Journal automático
+
+Al confirmarse un cierre (`closed` o `filled`), `risk_engine.py` agrega una
+fila a `state/trades.csv` con el formato canónico del journal
+(`id, opened_at, closed_at, symbol, market, side, qty, entry, exit, fees, stop,
+target, risk_pct, thesis, notes`). Si el archivo no existe, escribe el header.
+
+- `id` determinístico: `rk-<plan_id>`. Antes de escribir, el motor verifica si
+  esa fila (o el `plan_id`) ya está en el journal; un reinicio, reintento o
+  replay no duplica filas.
+- `exit` es el precio real informado por la orden de cierre (`price`,
+  `average` o `filled_avg_price`); `fees` es la fee de la orden si el venue la
+  informa y `0.0` si no. `notes` registra `risk_engine auto-close`, el trigger
+  (`stop`/`target`), el id de orden, el estado y el error previo si lo hubo.
+- `thesis` sale de `plan.thesis`, `plan.meta["thesis"]` o `plan.note`;
+  `risk_pct` se toma del plan o de `meta` si está disponible.
+- Solo los cierres confirmados generan fila: `dry-run`, `blocked`, `failed`,
+  `canceled`, `orphan`, `retry` y `wait` no escriben en el journal.
+- Si el journal no se puede escribir, el cierre se registra igual en
+  `risk-log.jsonl` (`journal_error`) y `scripts/reconcile.py` lo reporta como
+  `journal_missing`.
+
 ## Modos y compuertas
 
 | Situación | Comportamiento |
@@ -102,6 +124,13 @@ Esto es lo que evita el peor error posible: vender dos veces por un reinicio.
 | Venue live | **Bloquea** salvo `RISK_ENGINE_LIVE=true` |
 | `--dry-run` | Nunca envía; solo registra lo que haría |
 | `state/HALT` presente | No bloquea los stops; solo impide entradas nuevas |
+| `TRADING_HALTED=true` | Igual que `state/HALT`: bloquea entradas, permite reducir riesgo |
+
+El kill switch también se aplica en las herramientas de ejecución del MCP de
+CCXT: `create_order`, `create_oco_order` y `create_bracket_order` responden
+`HALTED` mientras exista `state/HALT` (en la raíz del repo o en
+`cwd/state/HALT`) o `TRADING_HALTED=true`. `cancel_order`, los reads y el
+`risk_engine.py` siguen permitidos para poder reducir riesgo.
 
 `RISK_ENGINE_LIVE=true` es un armado explícito, equivalente al
 `arm_live_session()` del MCP. Un motor mal configurado no debe poder liquidar
@@ -204,9 +233,9 @@ el precio garantizado.
   Alpaca se podría cerrar la posición completa; está en el roadmap.
 - **Un plan por símbolo y venue**: dos estrategias sobre el mismo activo
   requieren consolidar el plan a mano.
-- **Sin journal automático**: el motor escribe `risk-log.jsonl`, pero no agrega
-  filas a `state/trades.csv`. El dashboard se regenera con
-  `scripts/metrics.py`; cerrar el plan todavía no actualiza el journal.
+- **Journal del cierre**: el journal local se actualiza al confirmarse el
+  cierre (`closed`/`filled`); `orphan`, `failed` y `canceled` no generan fila y
+  quedan para revisión manual.
 
 ## Tests
 
@@ -215,7 +244,8 @@ python -m pytest -q
 ```
 
 Cubren validación de planes, detección de breach, idempotencia entre reinicios,
-bloqueo de venues live, dry-run, huérfanos y persistencia.
+bloqueo de venues live, dry-run, huérfanos, persistencia y la escritura
+idempotente de la fila del journal al cerrar.
 
 ## Cuando algo falla
 

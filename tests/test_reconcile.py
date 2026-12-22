@@ -221,3 +221,128 @@ def test_text_summary_counts_severities():
     text = r.render_text(findings)
     assert "1 errores" in text
     assert "2 advertencias" in text
+
+
+# ─── in-flight orders ─────────────────────────────────
+def in_flight(**overrides) -> dict:
+    data = {
+        "id": "order-1",
+        "client_order_id": "cm-1",
+        "symbol": "BTC/USDT",
+        "status": "new",
+        "side": "buy",
+        "qty": 0.01,
+        "order_type": "market",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_in_flight_order_suppresses_missing_position():
+    findings = r.reconcile(
+        [plan()],
+        [paper()],
+        {"ccxt": [{"symbol": "BTC", "qty": 0.0}]},
+        [],
+        venue_orders={"ccxt": [in_flight()]},
+    )
+    assert kinds(findings) == {"order_in_flight"}
+    assert findings[0].severity == "info"
+    assert findings[0].subject == "ccxt:BTC"
+    assert "order-1" in findings[0].detail
+    assert "new" in findings[0].detail
+    assert "buy" in findings[0].detail
+
+
+def test_in_flight_order_suppresses_short_position():
+    findings = r.reconcile(
+        [plan()],
+        [paper()],
+        {"ccxt": [{"symbol": "BTC", "qty": 0.005}]},
+        [],
+        venue_orders={"ccxt": [in_flight(status="partially_filled")]},
+    )
+    assert kinds(findings) == {"order_in_flight"}
+    assert findings[0].severity == "info"
+
+
+def test_in_flight_order_does_not_hide_other_symbols():
+    findings = r.reconcile(
+        [plan(), plan(id="p-2", symbol="ETH/USDT", qty=1.0)],
+        [paper(), paper(symbol="ETH", quantity=1.0)],
+        {
+            "ccxt": [
+                {"symbol": "BTC", "qty": 0.0},
+                {"symbol": "ETH", "qty": 0.0},
+            ]
+        },
+        [],
+        venue_orders={"ccxt": [in_flight()]},
+    )
+    assert kinds(findings) == {"order_in_flight", "plan_missing_at_venue"}
+    subjects = {finding.subject for finding in findings}
+    assert subjects == {"ccxt:BTC", "ccxt:ETH"}
+    missing = next(f for f in findings if f.kind == "plan_missing_at_venue")
+    assert missing.severity == "error"
+
+
+def test_non_open_orders_are_ignored():
+    for status in ("filled", "canceled", "cancelled", "rejected"):
+        findings = r.reconcile(
+            [plan()],
+            [paper()],
+            {"ccxt": [{"symbol": "BTC", "qty": 0.0}]},
+            [],
+            venue_orders={"ccxt": [in_flight(status=status)]},
+        )
+        assert kinds(findings) == {"plan_missing_at_venue"}
+
+
+def test_in_flight_statuses_are_case_insensitive_and_accept_alt_fields():
+    findings = r.reconcile(
+        [plan()],
+        [paper()],
+        {"ccxt": [{"symbol": "BTC", "qty": 0.0}]},
+        [],
+        venue_orders={
+            "ccxt": [
+                {
+                    "id": "order-9",
+                    "symbol": "btc/usdt",
+                    "status": "PARTIALLY_FILLED",
+                    "side": "sell",
+                    "amount": 0.004,
+                    "type": "limit",
+                }
+            ]
+        },
+    )
+    assert kinds(findings) == {"order_in_flight"}
+    assert "order-9" in findings[0].detail
+    assert "status=partially_filled" in findings[0].detail
+    assert "qty=0.004" in findings[0].detail
+    assert "type=limit" in findings[0].detail
+
+
+def test_venue_orders_optional_argument_is_backwards_compatible():
+    findings = r.reconcile(
+        [plan()],
+        [paper()],
+        {"ccxt": [{"symbol": "BTC", "qty": 0.01}]},
+        [],
+    )
+    assert findings == []
+
+
+def test_gather_venue_orders_failure_is_a_warning_and_does_not_raise(monkeypatch, tmp_path):
+    import risk_engine
+
+    class BrokenVenue:
+        def open_orders(self, symbol=None):
+            raise RuntimeError("network down")
+
+    monkeypatch.setattr(risk_engine, "build_venue", lambda name: BrokenVenue())
+    orders, findings = r.gather_venue_orders([plan(), plan(id="p-closed", status="closed")])
+    assert orders == {"ccxt": []}
+    assert [finding.kind for finding in findings] == ["venue_orders_unavailable"]
+    assert findings[0].severity == "warn"
