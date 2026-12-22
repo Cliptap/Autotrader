@@ -55,6 +55,29 @@ def load_funding(path: str | Path) -> dict[int, float]:
     return rates
 
 
+def load_fng(path: str | Path) -> list[tuple[int, int, str]]:
+    """Read the Fear & Greed CSV (timestamp, value, classification), sorted."""
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"no existe {source}")
+    rows: list[tuple[int, int, str]] = []
+    with source.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            try:
+                rows.append(
+                    (
+                        int(row["timestamp"]),
+                        int(float(row["value"])),
+                        str(row.get("classification") or "").strip(),
+                    )
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+    rows.sort(key=lambda item: item[0])
+    return rows
+
+
 def load_symbols(directory: str | Path, symbols: list[str], interval: str, market: str = "spot") -> dict[str, list[Bar]]:
     """Load several symbols from <directory>/klines/<market>/<SYMBOL>/<interval>.csv."""
     root = Path(directory)

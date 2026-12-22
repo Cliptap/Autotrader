@@ -24,6 +24,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `t-b0d92745`): **rejected** — net +67.93%, Sharpe 0.85, max DD 18.00%,
   DSR 0.078 vs TSMOM 4-asset Sharpe 1.03 / DD 7.73% on the same window.
   Report: `research/reports/csmom-2026-12-22.md`.
+- Overlay de volatilidad de cartera sobre TSMOM: **pasa gates de research**
+  (Sharpe 1.12 vs 1.03, DD 4.76% vs 7.73%, DSR familia 0.991; trial
+  `t-2852d252`); candidato a paper forward propio, sin tocar P4.3.
+  Filtro F&G Extreme Greed: rechazado (Sharpe 0.99; trial `t-800992da`).
+  Reporte: `research/reports/tsmom-filters-2026-12-22.md`.
 - Fetch horario de social feeds programado en Task Scheduler (`AutotraderSocialFeeds`)
   para acumular snapshots point-in-time del consenso multi-feed.
 - P4.3 forward test en paper corriendo: `state/paper.json` inicializado en
@@ -48,6 +53,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - [x] **P1.4** Test estructural de lookahead (truncar futuro y verificar que la señal no cambie)
 
 ## P2 — Primera estrategia: TSMOM
+
+- [ ] **P2.4** Forward paper propio para el overlay de volatilidad de cartera
+  (TSMOM + vol target 10% de cartera): implementarlo en el executor y correr ≥4
+  semanas en paper antes de cualquier promoción. Trial research `t-2852d252`.
 
 - [x] **P2.1** TSMOM Donchian ensemble + volatility targeting (`research/strategies/tsmom.py`)
 - [x] **P2.2** Benchmark vs buy-and-hold y barrido de parámetros (plateau en 1d: Sharpe 0,45–0,58; 1h rechazado)
