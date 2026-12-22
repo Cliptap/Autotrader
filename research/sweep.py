@@ -44,7 +44,7 @@ from research.metrics import (
 from research.trials import trial_stats
 
 TUPLE_PARAMS = {"lookbacks"}
-INT_PARAMS = {"vol_window", "top_k"}
+INT_PARAMS = {"vol_window", "top_k", "mr_window", "max_hold"}
 FLOAT_PARAMS = {
     "vol_target",
     "max_weight",
@@ -52,6 +52,10 @@ FLOAT_PARAMS = {
     "fng_multiplier",
     "funding_threshold",
     "funding_multiplier",
+    "mr_entry_z",
+    "mr_exit_z",
+    "mr_stop",
+    "mr_target",
 }
 STRING_PARAMS = {"fng_class"}
 

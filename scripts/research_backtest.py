@@ -34,7 +34,7 @@ from research.metrics import (  # noqa: E402
 from research.reporting import write_equity_csv, write_equity_png  # noqa: E402
 from research.trials import record_trial, trial_stats  # noqa: E402
 
-PERIODS_PER_YEAR = {"1h": 8760.0, "1d": 365.0}
+PERIODS_PER_YEAR = {"5m": 105_120.0, "1h": 8760.0, "1d": 365.0}
 
 
 def equal_weight(symbols: list[str]):
@@ -49,10 +49,14 @@ def equal_weight(symbols: list[str]):
 def default_lookbacks(interval: str, strategy: str = "tsmom") -> tuple[int, ...]:
     if strategy == "csmom":
         return (20, 40, 80)
+    if interval == "5m":
+        return (288, 576, 1152)
     return (168, 336, 672) if interval == "1h" else (20, 40, 80)
 
 
 def default_vol_window(interval: str) -> int:
+    if interval == "5m":
+        return 288
     return 168 if interval == "1h" else 30
 
 
@@ -166,6 +170,22 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 periods_per_year=PERIODS_PER_YEAR[args.interval],
                 max_weight=args.max_weight,
                 max_total_weight=args.max_total_weight,
+            ),
+        )
+    if name == "meanrev":
+        from research.strategies.mean_reversion import MeanReversion, MeanReversionParams
+
+        target_pct = args.mr_target if args.mr_target is not None else 2.0 * args.mr_stop
+        return MeanReversion(
+            symbols,
+            MeanReversionParams(
+                window=args.mr_window,
+                entry_z=args.mr_entry_z,
+                exit_z=args.mr_exit_z,
+                stop_pct=args.mr_stop,
+                target_pct=target_pct,
+                max_hold_bars=args.max_hold,
+                max_weight=args.max_weight,
             ),
         )
     if name == "csmom":
@@ -295,7 +315,7 @@ def add_data_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--symbols", default="BTCUSDT")
     parser.add_argument("--start", default=None, help="YYYY-MM-DD (filtra barras)")
     parser.add_argument("--end", default=None, help="YYYY-MM-DD (filtra barras)")
-    parser.add_argument("--interval", choices=("1h", "1d"), default="1h")
+    parser.add_argument("--interval", choices=("5m", "1h", "1d"), default="1h")
 
 
 def add_strategy_arguments(parser: argparse.ArgumentParser) -> None:
@@ -315,6 +335,12 @@ def add_strategy_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--fng-multiplier", type=float, default=0.5)
     parser.add_argument("--funding-threshold", type=float, default=0.0003)
     parser.add_argument("--funding-multiplier", type=float, default=0.5)
+    parser.add_argument("--mr-window", type=int, default=48)
+    parser.add_argument("--mr-entry-z", type=float, default=2.0)
+    parser.add_argument("--mr-exit-z", type=float, default=0.0)
+    parser.add_argument("--mr-stop", type=float, default=0.02)
+    parser.add_argument("--mr-target", type=float, default=None, help="MEANREV: take profit (default: 2 x mr-stop)")
+    parser.add_argument("--max-hold", type=int, default=48)
     parser.add_argument("--rebalance-threshold", type=float, default=0.02, help="banda muerta de rebalanceo (fracción del equity)")
     parser.add_argument("--regime-window", type=int, default=200)
 
@@ -500,6 +526,16 @@ def main(argv: list[str] | None = None) -> int:
                 "funding_multiplier": args.funding_multiplier
                 if args.strategy in ("tsmom_funding", "tsmom_overlay_funding")
                 else None,
+                "mr_window": args.mr_window if args.strategy == "meanrev" else None,
+                "mr_entry_z": args.mr_entry_z if args.strategy == "meanrev" else None,
+                "mr_exit_z": args.mr_exit_z if args.strategy == "meanrev" else None,
+                "mr_stop": args.mr_stop if args.strategy == "meanrev" else None,
+                "mr_target": (
+                    args.mr_target if args.mr_target is not None else 2.0 * args.mr_stop
+                )
+                if args.strategy == "meanrev"
+                else None,
+                "max_hold": args.max_hold if args.strategy == "meanrev" else None,
             },
             data={
                 "source": "binance_vision",

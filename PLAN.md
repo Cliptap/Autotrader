@@ -31,6 +31,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   multi-feed con `stored_at` real sigue pendiente de ≥2 semanas.
 - Backfill social: Marx completo (107 posts), AI Coliseum completo (34,958
   filas), nuevos portales integrados; `docs/social-feeds.md` actualizado.
+- Mean reversion intradía 1h/5m (pre-registrada, 9 configs + 5m + maker
+  diagnóstico): **rechazada**. Primaria 1h taker −84.42%, Sharpe −2.21, DD
+  86.39%, WR 49.97%, PF 0.741; 5m −90.71%, Sharpe −11.06; maker optimista
+  −61.38%. Trials `t-6de7ac99`, `t-92aa7284`, `t-7416d48a` y grilla 1h.
+  Reporte: `research/reports/meanrev-intraday-2026-12-22.md`.
 - Research infra: `research_sweep.py` (PBO/DSR) y export de equity CSV/PNG +
   benchmark automático en `research_backtest.py`. Risk backlog: journal
   automático desde `risk_engine`, órdenes en vuelo en reconcile y HALT en MCP CCXT.
