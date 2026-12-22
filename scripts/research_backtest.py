@@ -66,7 +66,7 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 max_weight=args.max_weight,
             ),
         )
-    if name in ("tsmom_fng", "tsmom_overlay"):
+    if name in ("tsmom_fng", "tsmom_funding", "tsmom_overlay"):
         from research.strategies.tsmom import TsmomParams
 
         default_lookbacks = (168, 336, 672) if args.interval == "1h" else (20, 40, 80)
@@ -94,6 +94,22 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 params=TsmomFngParams(
                     greed_classification=args.fng_class,
                     exposure_multiplier=args.fng_multiplier,
+                ),
+            )
+        if name == "tsmom_funding":
+            from research.strategies.tsmom_filters import TsmomFundingFilter, TsmomFundingParams
+
+            funding_by_symbol = {
+                symbol: load_funding(Path(args.data) / "funding" / f"{symbol}.csv")
+                for symbol in symbols
+            }
+            return TsmomFundingFilter(
+                symbols,
+                base_params=base_params,
+                funding_by_symbol=funding_by_symbol,
+                params=TsmomFundingParams(
+                    threshold=args.funding_threshold,
+                    exposure_multiplier=args.funding_multiplier,
                 ),
             )
         from research.strategies.tsmom_overlay import TsmomOverlayParams, TsmomPortfolioOverlay
@@ -154,6 +170,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fng-file", default=str(ROOT / "data" / "history" / "fng.csv"))
     parser.add_argument("--fng-class", default="Extreme Greed")
     parser.add_argument("--fng-multiplier", type=float, default=0.5)
+    parser.add_argument("--funding-threshold", type=float, default=0.0003)
+    parser.add_argument("--funding-multiplier", type=float, default=0.5)
     parser.add_argument("--rebalance-threshold", type=float, default=0.02, help="banda muerta de rebalanceo (fracción del equity)")
     parser.add_argument("--regime-window", type=int, default=200)
     parser.add_argument("--json", action="store_true")
@@ -261,6 +279,8 @@ def main(argv: list[str] | None = None) -> int:
                 "top_k": args.top_k if args.strategy == "csmom" else None,
                 "fng_class": args.fng_class if args.strategy == "tsmom_fng" else None,
                 "fng_multiplier": args.fng_multiplier if args.strategy == "tsmom_fng" else None,
+                "funding_threshold": args.funding_threshold if args.strategy == "tsmom_funding" else None,
+                "funding_multiplier": args.funding_multiplier if args.strategy == "tsmom_funding" else None,
             },
             data={
                 "source": "binance_vision",

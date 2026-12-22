@@ -20,6 +20,13 @@ class TsmomFngParams:
     exposure_multiplier: float = 0.5
 
 
+@dataclass(frozen=True)
+class TsmomFundingParams:
+    threshold: float = 0.0003
+    window_ms: int = 86_400_000
+    exposure_multiplier: float = 0.5
+
+
 class TsmomFngFilter:
     """Scale TSMOM weights down when the latest known F&G regime is extreme greed.
 
@@ -57,3 +64,50 @@ class TsmomFngFilter:
         if classification.strip().lower() != self.params.greed_classification.strip().lower():
             return weights
         return {symbol: weight * self.params.exposure_multiplier for symbol, weight in weights.items()}
+
+
+class TsmomFundingFilter:
+    """Scale TSMOM weights per symbol when trailing 24h funding is extreme positive."""
+
+    def __init__(
+        self,
+        symbols: list[str],
+        base_params: TsmomParams | None = None,
+        funding_by_symbol: dict[str, dict[int, float]] | None = None,
+        params: TsmomFundingParams | None = None,
+    ):
+        self.base = Tsmom(symbols, base_params)
+        self.params = params or TsmomFundingParams()
+        self.funding_by_symbol = funding_by_symbol or {}
+        self._series: dict[str, tuple[list[int], list[float]]] = {}
+        for symbol, rates in self.funding_by_symbol.items():
+            ordered = sorted((int(ts), float(rate)) for ts, rate in rates.items())
+            self._series[symbol.upper()] = (
+                [ts for ts, _ in ordered],
+                [rate for _, rate in ordered],
+            )
+
+    def _mean_funding(self, symbol: str, timestamp: int) -> float | None:
+        series = self._series.get(symbol.upper())
+        if series is None:
+            return None
+        timestamps, rates = series
+        left = bisect_right(timestamps, timestamp - self.params.window_ms)
+        right = bisect_right(timestamps, timestamp)
+        if right <= left:
+            return None
+        window = rates[left:right]
+        return sum(window) / len(window)
+
+    def __call__(self, history: History) -> dict[str, float]:
+        weights = self.base(history)
+        if not weights:
+            return {}
+        filtered: dict[str, float] = {}
+        for symbol, weight in weights.items():
+            mean = self._mean_funding(symbol, history.timestamp)
+            if mean is not None and mean > self.params.threshold:
+                filtered[symbol] = weight * self.params.exposure_multiplier
+            else:
+                filtered[symbol] = weight
+        return filtered

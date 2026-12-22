@@ -3,7 +3,12 @@ from __future__ import annotations
 from research.data import load_fng
 from research.engine import Bar, Config, HistoryView, align_bars, run_backtest, scramble_after
 from research.strategies.tsmom import Tsmom, TsmomParams
-from research.strategies.tsmom_filters import TsmomFngFilter, TsmomFngParams
+from research.strategies.tsmom_filters import (
+    TsmomFngFilter,
+    TsmomFngParams,
+    TsmomFundingFilter,
+    TsmomFundingParams,
+)
 from research.strategies.tsmom_overlay import TsmomOverlayParams, TsmomPortfolioOverlay
 
 DAY_MS = 86_400_000
@@ -89,6 +94,45 @@ def test_load_fng_parses_and_sorts(tmp_path):
         encoding="utf-8",
     )
     assert load_fng(path) == [(1000, 20, "Fear"), (2000, 80, "Extreme Greed")]
+
+
+# ─── funding meta-label ──────────────────────────────
+def test_funding_filter_halves_symbol_when_trailing_mean_is_extreme():
+    series = make(trending(40), "BTCUSDT")
+    history = view(series)
+    base = Tsmom(["BTCUSDT"], tsmom_params())(history)
+    ts = history.timestamp
+    funding = {"BTCUSDT": {ts - 16 * 3_600_000: 0.0004, ts - 8 * 3_600_000: 0.0004, ts: 0.0004}}
+    strategy = TsmomFundingFilter(["BTCUSDT"], tsmom_params(), funding, TsmomFundingParams())
+    assert strategy(history) == {"BTCUSDT": base["BTCUSDT"] * 0.5}
+
+
+def test_funding_filter_leaves_normal_or_missing_funding_unchanged():
+    series = make(trending(40), "BTCUSDT")
+    history = view(series)
+    base = Tsmom(["BTCUSDT"], tsmom_params())(history)
+    ts = history.timestamp
+    low = TsmomFundingFilter(
+        ["BTCUSDT"], tsmom_params(), {"BTCUSDT": {ts: 0.0001}}, TsmomFundingParams()
+    )(history)
+    assert low == base
+    missing = TsmomFundingFilter(["BTCUSDT"], tsmom_params(), {}, TsmomFundingParams())(history)
+    assert missing == base
+
+
+def test_funding_filter_ignores_events_outside_trailing_window():
+    series = make(trending(40), "BTCUSDT")
+    history = view(series)
+    base = Tsmom(["BTCUSDT"], tsmom_params())(history)
+    ts = history.timestamp
+    old = TsmomFundingFilter(
+        ["BTCUSDT"], tsmom_params(), {"BTCUSDT": {ts - DAY_MS: 0.0009}}, TsmomFundingParams()
+    )(history)
+    future = TsmomFundingFilter(
+        ["BTCUSDT"], tsmom_params(), {"BTCUSDT": {ts + 8 * 3_600_000: 0.0009}}, TsmomFundingParams()
+    )(history)
+    assert old == base
+    assert future == base
 
 
 # ─── portfolio-vol overlay ───────────────────────────

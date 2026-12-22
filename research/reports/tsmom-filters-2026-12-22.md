@@ -52,5 +52,6 @@ executor y una ventana paper forward antes de cualquier promoción.
   baseline en el mismo rango, con DSR de familia sólido.
 - Las dos estrategias nuevas quedaron registradas; futuras variantes (umbrales
   F&G, funding, top_k) requieren ficha y trial nuevos.
-- Archivo de funding extendido a 2020-2023 para evaluar un filtro de funding
-  como hipótesis separada si se decide continuar.
+- Archivo de funding extendido a 2020-2023 y filtro de funding extremo evaluado
+  aparte: pasa gates (ver [`tsmom-funding-2026-12-22.md`](tsmom-funding-2026-12-22.md),
+  Sharpe 1.12, DD 5.46%, DSR familia 0.994; trial `t-95ec081c`).
