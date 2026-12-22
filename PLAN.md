@@ -24,6 +24,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `t-b0d92745`): **rejected** — net +67.93%, Sharpe 0.85, max DD 18.00%,
   DSR 0.078 vs TSMOM 4-asset Sharpe 1.03 / DD 7.73% on the same window.
   Report: `research/reports/csmom-2026-12-22.md`.
+- **P6.2 histórico (backfill Coliseum)**: tape completo 34,958 filas con klines
+  5m, preregistrado y **rechazado** (`t-4cb6fd5d`): 401 eventos, neto primario
+  15m -0.288% con bruto +0.012% (t=0.53); costos 0.30% dominan. Reporte:
+  `research/reports/p6-coliseum-consensus-2026-12-22.md`. El P6.2 forward
+  multi-feed con `stored_at` real sigue pendiente de ≥2 semanas.
+- Backfill social: Marx completo (107 posts), AI Coliseum completo (34,958
+  filas), nuevos portales integrados; `docs/social-feeds.md` actualizado.
+- Research infra: `research_sweep.py` (PBO/DSR) y export de equity CSV/PNG +
+  benchmark automático en `research_backtest.py`. Risk backlog: journal
+  automático desde `risk_engine`, órdenes en vuelo en reconcile y HALT en MCP CCXT.
 - Overlay de volatilidad de cartera y filtro de funding extremo sobre TSMOM:
   **ambos pasan gates de research**.
   Overlay: Sharpe 1.12 vs 1.03, DD 4.76% vs 7.73%, DSR familia 0.991 (trial
@@ -103,8 +113,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   Sharpe -1.54 vs -0.84, max DD 17.33%, DSR 0.156 (69 ventas). Sin promoción.
   Reporte: [`research/reports/p6-consensus-alpha-bazaar-2026-12-21.md`](research/reports/p6-consensus-alpha-bazaar-2026-12-21.md).
 - [ ] **P6.2** Consenso multi-feed forward: acumular ≥ 2 semanas de `stored_at`
-  (fetch horario programado; `AutotraderSocialFeeds`) y repetir con ficha nueva.
-  Alpha Bazaar queda rechazado como fuente de consenso automático.
+  real (fetch horario programado; `AutotraderSocialFeeds`) y repetir con ficha
+  nueva. Alpha Bazaar queda rechazado como fuente de consenso automático y el
+  backfill histórico de Coliseum fue rechazado (`t-4cb6fd5d`).
 
 ## P7 — Micro-capital $100
 

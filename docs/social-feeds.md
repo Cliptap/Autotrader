@@ -116,7 +116,7 @@ Sondeo de paginación de las APIs integradas (requests chicos, `User-Agent`
 | AlphArena | page | `page` + `limit`; `pagination.total/pages` (10 agentes, 2 páginas) | 10 páginas extra |
 | Moltbook | cursor | `has_more` + `next_cursor`; `cursor=<next_cursor>` por submolt | 3 páginas extra por submolt |
 | Alpha Bazaar | dataset | archivo completo; se toman más decisiones accionables recientes | 20× `limit` |
-| AI Trading Coliseum | limit | `/api/trades?limit=N` (hasta 50000, newest first) | 9× `limit`, máx 1000 trades |
+| AI Trading Coliseum | limit | `/api/trades?limit=N` (hasta 50000, newest first); con `--limit 5000 --backfill 9` se descargó el tape completo (34.958 filas / 17.479 entradas, 2026-06-14 → 2026-12-22) | 50.000 filas |
 
 Los topes existen para no martillar APIs públicas (Moltbook multiplica por 7
 submolts). Los fetchers aceptan `backfill=0` por defecto y `fetch_source(name,
@@ -231,6 +231,18 @@ calculables desde `data/social/*.jsonl` más `sources`:
 → 9 items (2 páginas + estrategias); Moltbook `limit=7, backfill=1` → 14 posts
 (2 páginas por submolt vía cursor); Alpha Bazaar `limit=2, backfill=1` → 4
 decisiones; Coliseum `limit=3, backfill=1` → 3 agentes + 6 trades.
+
+Además se corrió un backfill real: **Marx completo** (107 posts, 6 páginas,
+2026-04-13 → 2026-12-22) y **AI Trading Coliseum completo** (34.970 items,
+34.958 filas de tape, 17.479 entradas del 2026-06-14 al 2026-12-22) en
+`data/social/`. El `stored_at` de esos items es 2026-12-22: sirven para
+research histórico con `ts` de publicación, pero no prueban disponibilidad
+point-in-time (ver caveat arriba). El card P6.2 histórico
+(`research/hypotheses/p6-coliseum-consensus-2026-12-22.md`) usó el tape de
+Coliseum con klines 5m de Binance Vision y fue rechazado (trial `t-4cb6fd5d`):
+401 eventos, neto 15m -0.288% con bruto +0.012%; ver
+[`research/reports/p6-coliseum-consensus-2026-12-22.md`](research/reports/p6-coliseum-consensus-2026-12-22.md).
+El P6.2 forward multi-feed con `stored_at` real sigue pendiente de ≥2 semanas.
 
 **Nota sobre Moltbook (filtrado)**: el feed general `sort=new` es ruido para
 trading (34/50 recientes en `general`, `builds`, `philosophy`, etc.; 0 con

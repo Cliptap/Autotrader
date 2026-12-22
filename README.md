@@ -151,9 +151,11 @@ Guía completa: [`docs/setup.md`](docs/setup.md).
 │   ├── daily_brief.py         # brief diario para el agente supervisor
 │   ├── reconcile.py           # paper local ↔ venue ↔ journal, sin corregir nada
 │   ├── research_backtest.py   # backtest v2 sobre el histórico local
+│   ├── research_sweep.py      # grilla de params + PBO/DSR + reporte
 │   ├── fetch_history.py       # descarga Binance Vision + F&G
 │   ├── fetch_stock_history.py # caché diario Yahoo para acciones
 │   ├── eval_social_consensus.py # P6.1 consenso de agentes con el harness
+│   ├── eval_coliseum_consensus.py # P6.2 event study tape Coliseum
 │   ├── social_feeds.py        # feeds sociales: sources, fetch, show, compare
 │   ├── retention.py           # compacta snapshots legacy
 │   ├── exchange_profile.py    # límites, fees y validación por exchange
