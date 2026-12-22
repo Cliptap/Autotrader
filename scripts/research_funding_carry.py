@@ -37,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data", default=str(ROOT / "data" / "history" / "funding"))
     parser.add_argument("--spot-data", default=str(ROOT / "data" / "history"))
     parser.add_argument("--perp-data", default=str(ROOT / "data" / "history"))
-    parser.add_argument("--model", choices=("simplified", "basis"), default="simplified")
+    parser.add_argument("--model", choices=("simplified", "basis", "rebalanced"), default="simplified")
     parser.add_argument("--symbols", default="BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT")
     parser.add_argument("--start", default="2020-09-22")
     parser.add_argument("--end", default="2026-11-30")
@@ -51,6 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--initial-margin-rate", type=float, default=0.20)
     parser.add_argument("--maintenance-margin-rate", type=float, default=0.10)
     parser.add_argument("--liquidation-fee", type=float, default=0.005)
+    parser.add_argument("--rebalance-band", type=float, default=0.05)
+    parser.add_argument("--intrabar", action="store_true")
     parser.add_argument("--equity", type=float, default=10_000.0)
     parser.add_argument("--record", action="store_true")
     parser.add_argument("--verdict", default=None)
@@ -62,6 +64,8 @@ def build_parser() -> argparse.ArgumentParser:
 def suggested_verdict(result: dict) -> str:
     metrics = result["metrics"]
     if "liquidated" in result and result.get("liquidated"):
+        return "reject"
+    if "margin_call_days" in result and result.get("margin_call_days", 0) > 0:
         return "reject"
     return (
         "candidate"
@@ -91,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
         initial_equity=args.equity,
     )
     funding = daily_funding(Path(args.data), symbols)
-    if args.model == "basis":
+    if args.model in ("basis", "rebalanced"):
         spot_series = load_symbols(Path(args.spot_data), list(symbols), "1d", market="spot")
         perp_series = load_symbols(Path(args.perp_data), list(symbols), "1d", market="futures")
         config = CarryBasisConfig(
@@ -107,10 +111,13 @@ def main(argv: list[str] | None = None) -> int:
             maintenance_margin_rate=args.maintenance_margin_rate,
             liquidation_fee=args.liquidation_fee,
             initial_equity=args.equity,
+            rebalance=args.model == "rebalanced",
+            rebalance_band=args.rebalance_band,
+            intrabar=args.intrabar,
         )
         result = simulate_carry_basis(spot_series, perp_series, funding, config)
         result_params = {
-            "strategy": "funding_carry_basis",
+            "strategy": "funding_carry_rebalanced" if args.model == "rebalanced" else "funding_carry_basis",
             "symbols": list(symbols),
             "notional_pct": config.target_notional_pct,
             "spot_fee": config.spot_fee,
@@ -119,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
             "perp_slippage": config.perp_slippage,
             "initial_margin_rate": config.initial_margin_rate,
             "maintenance_margin_rate": config.maintenance_margin_rate,
+            "rebalance": config.rebalance,
+            "rebalance_band": config.rebalance_band,
+            "intrabar": config.intrabar,
         }
         result_data = {
             "source": "binance_vision_spot+um_perp+funding",
@@ -142,6 +152,9 @@ def main(argv: list[str] | None = None) -> int:
             "liquidation_day": result["liquidation_day"],
             "min_margin_ratio": result["min_margin_ratio"],
             "margin_call_days": result["margin_call_days"],
+            "rebalance_fees": result["rebalance_fees"],
+            "rebalance_trades": result["rebalance_trades"],
+            "intrabar_breach_days": result["intrabar_breach_days"],
             "entry_fees": result["entry_fees"],
             "exit_fees": result["exit_fees"],
             "funding_total_usd": result["funding_total_usd"],
@@ -158,6 +171,9 @@ def main(argv: list[str] | None = None) -> int:
             "initial_margin_rate": config.initial_margin_rate,
             "maintenance_margin_rate": config.maintenance_margin_rate,
             "liquidation_fee": config.liquidation_fee,
+            "rebalance": config.rebalance,
+            "rebalance_band": config.rebalance_band,
+            "intrabar": config.intrabar,
             "initial_equity": config.initial_equity,
         }
     else:
@@ -233,15 +249,21 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2, default=str))
         return 0
     metrics = result["metrics"]
-    print("Carry de funding delta-neutral " + ("(spot+perp basis/margin)" if args.model == "basis" else "(modelo simplificado)"))
+    print("Carry de funding delta-neutral " + (
+        "(spot+perp basis/margin)" if args.model == "basis"
+        else "(rebalanceo de notional)" if args.model == "rebalanced"
+        else "(modelo simplificado)"
+    ))
     print(f"  rango              {result['start']} → {result['end']} ({result['days']} días)")
     print(f"  retorno neto       {metrics['total_return'] * 100:+.2f}%  (equity {result['final_equity']:,.2f})")
     print(f"  Sharpe anual       {metrics['sharpe'] if metrics['sharpe'] is None else round(metrics['sharpe'], 2)}")
     print(f"  max drawdown       {metrics['max_drawdown'] * 100:.2f}%")
     print(f"  días funding +     {result['funding_positive_day_rate'] * 100:.1f}%  · win diario {result['daily_win_rate'] * 100:.1f}%")
-    if args.model == "basis":
+    if args.model in ("basis", "rebalanced"):
         print(f"  margen mínimo      {result['min_margin_ratio']:.3f}  · margin calls {result['margin_call_days']} · liquidado {result['liquidated']}")
         print(f"  fees entrada/salida ${result['entry_fees']:,.2f} / ${result['exit_fees']:,.2f}")
+        if args.model == "rebalanced":
+            print(f"  rebalanceo         {result['rebalance_trades']} trades · fees ${result['rebalance_fees']:,.2f} · intrabar brechas {result['intrabar_breach_days']}")
     else:
         print(f"  cargos entrada/salida  ${result['entry_cost']:,.2f} / ${result['exit_cost']:,.2f}")
     print(f"  funding total USD  ${result['funding_total_usd']:,.2f}")

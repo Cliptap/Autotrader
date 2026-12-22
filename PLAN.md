@@ -29,6 +29,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   - Carry de funding simplificado `t-b756ec05`: candidato; carry con basis real,
     perpetuos y margen `t-9dc52bda`: **rechazado** (DD 22.85%, 355 margin calls,
     margen mínimo 0.119 vs 0.20, pese a +434.62%).
+  - Carry rebalanceado `t-15378682`: **candidato** (+20.87%, Sharpe 0.94, DD
+    13.01%, 0 margin calls, margen 1.201; sensibilidad intrabar `t-f70295ca`
+    0 brechas). Corrige el drift de apalancamiento del `t-9dc52bda`; retorno
+    "honesto" ~3.1% CAGR con cola negativa (skew −37.6, un día −7.66%).
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -43,7 +47,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - **Pendientes por calendario**: P4.3 hasta ~2027-01-18 (4 semanas); P2.4 hasta
   ~2027-01-19 (4 semanas); P6.2 forward desde ~2027-01-04 (≥2 semanas de
   `stored_at` real). P7.1 bloqueado hasta cumplir criterios de promoción.
-- **Próximo paso de research**: P8.4 (carry basis con rebalanceo/cap de notional).
+- **Próximo paso de research**: P8.5 (paper forward del carry rebalanceado).
 - **Verificación**: suite completa 362 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-22
@@ -138,11 +142,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - [x] **P8.3** Módulo de dos patas: `carry_venue.py` (`CarryPaperVenue`, estado
   JSON, margen, liquidación), reconciliación `reconcile_two_leg()` +
   `scripts/reconcile_carry.py`, docs `docs/carry.md`, tests.
-- [ ] **P8.4 (próximo)** Nueva ficha pre-registrada de carry con **rebalanceo/cap
-  de notional** (objetivo 20% del equity actual por símbolo, o cap de leverage)
-  para corregir DD 22.85% y margin calls; misma data y costos, de preferencia
-  diaria con intrabar high/low como sensibilidad. No optimizar antes de ficha.
-  Si pasa → P8.5.
+- [x] **P8.4** Ficha pre-registrada de carry con **rebalanceo/cap de notional**
+  (`carry-rebalanced-2026-12-22.md`, trial `t-15378682` **candidato**): objetivo
+  20% del equity actual por símbolo, rebalanceo diario simétrico banda 5%.
+  Corrige DD 22.85% → 13.01% y 355 margin calls → 0 (margen 1.201). Sensibilidad
+  intrabar high/low (`t-f70295ca`): 0 brechas. Reporte:
+  `research/reports/funding-carry-rebalanced-2026-12-22.md`. Pasa todos los
+  gates → P8.5.
 - [ ] **P8.5** Paper forward del carry con `CarryPaperVenue` + reconciliación de
   dos patas + tarea programada (dos precios spot/perp y funding 8h); nunca live
   directo.

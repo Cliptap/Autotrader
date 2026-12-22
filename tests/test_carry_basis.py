@@ -82,6 +82,37 @@ def test_margin_breach_liquidates_both_legs():
     assert result["liquidation_day"] == "2026-01-02"
 
 
+def test_rebalance_trims_notional_on_rally_and_tracks_fees():
+    from datetime import timedelta
+
+    prices = [(100.0, 100.0, 100.0, 100.0), (300.0, 300.0, 300.0, 300.0), (300.0, 300.0, 300.0, 300.0)]
+    spot = {"AAA": make_bars(prices)}
+    perp = {"AAA": make_bars(prices)}
+    funding = {"AAA": {}}
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc).date()
+    end = start + timedelta(days=2)
+    rebalanced = simulate_carry_basis(
+        spot,
+        perp,
+        funding,
+        CarryBasisConfig(symbols=("AAA",), start=start, end=end, target_notional_pct=0.20, rebalance=True),
+    )
+    assert rebalanced["rebalance_trades"] > 0
+    assert rebalanced["rebalance_fees"] > 0
+    assert rebalanced["margin_call_days"] == 0
+    # notional is trimmed back to ~20% of equity, keeping the ratio near 1/0.20
+    assert rebalanced["min_margin_ratio"] > 4.0
+
+    unhedged = simulate_carry_basis(
+        spot,
+        perp,
+        funding,
+        CarryBasisConfig(symbols=("AAA",), start=start, end=end, target_notional_pct=0.20),
+    )
+    # without rebalance the same rally lets notional drift up, lowering the ratio
+    assert unhedged["min_margin_ratio"] < rebalanced["min_margin_ratio"]
+
+
 def test_paper_venue_open_funding_close_and_margin(tmp_path):
     venue = CarryPaperVenue(path=tmp_path / "carry_paper.json")
     venue.state["cash"] = 10_000.0

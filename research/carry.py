@@ -133,10 +133,63 @@ class CarryBasisConfig:
     maintenance_margin_rate: float = 0.10
     liquidation_fee: float = 0.005
     initial_equity: float = 10_000.0
+    rebalance: bool = False
+    rebalance_band: float = 0.05
+    intrabar: bool = False
 
 
 def _bars_by_day(bars: list) -> dict[date, object]:
     return {datetime.fromtimestamp(bar.timestamp / 1000, tz=timezone.utc).date(): bar for bar in bars}
+
+
+def _rebalance_pairs(
+    positions: dict[str, dict[str, float]],
+    cash: float,
+    equity: float,
+    spot_maps: dict[str, dict[date, object]],
+    perp_maps: dict[str, dict[date, object]],
+    day: date,
+    config: CarryBasisConfig,
+) -> tuple[float, float, int]:
+    """Rebalance each pair toward target notional % of current equity.
+
+    Symmetric: trims or adds both legs (spot long + perp short) to keep the
+    perp notional at ``config.target_notional_pct`` of current equity and stay
+    delta-neutral. Only trades when the relative qty deviation exceeds
+    ``config.rebalance_band``. Returns ``(cash, fees, trades)``.
+    """
+    fees = 0.0
+    trades = 0
+    for symbol, pos in positions.items():
+        perp_close = float(perp_maps[symbol][day].close)
+        spot_close = float(spot_maps[symbol][day].close)
+        qty = pos["qty"]
+        target_notional = equity * config.target_notional_pct
+        target_qty = target_notional / perp_close if perp_close > 0 else 0.0
+        if qty <= 0 or abs(target_qty - qty) / qty <= config.rebalance_band:
+            continue
+        trades += 1
+        delta = target_qty - qty
+        if delta < 0:
+            reduce = -delta
+            spot_sell = reduce * spot_close * (1.0 - config.spot_slippage)
+            spot_fee = spot_sell * config.spot_fee
+            perp_buy = perp_close * (1.0 + config.perp_slippage)
+            perp_pnl = reduce * (pos["perp_entry"] - perp_buy)
+            perp_fee = reduce * perp_buy * config.perp_fee
+            cash += spot_sell - spot_fee + perp_pnl - perp_fee
+            fees += spot_fee + perp_fee
+        else:
+            add = delta
+            spot_buy = add * spot_close * (1.0 + config.spot_slippage)
+            spot_fee = spot_buy * config.spot_fee
+            perp_sell = perp_close * (1.0 - config.perp_slippage)
+            perp_fee = add * perp_sell * config.perp_fee
+            pos["perp_entry"] = (qty * pos["perp_entry"] + add * perp_sell) / (qty + add)
+            cash -= spot_buy + spot_fee + perp_fee
+            fees += spot_fee + perp_fee
+        pos["qty"] = target_qty
+    return cash, fees, trades
 
 
 def simulate_carry_basis(
@@ -215,6 +268,9 @@ def simulate_carry_basis(
     prev_perp_close = {s: float(perp_maps[s][first].open) for s in symbols}
     total_funding = 0.0
     total_exit_fees = 0.0
+    total_rebalance_fees = 0.0
+    rebalance_trades = 0
+    intrabar_breach_days = 0
     liquidated = False
     liquidation_day: str | None = None
     margin_call_days = 0
@@ -267,6 +323,26 @@ def simulate_carry_basis(
             break
 
         equity, spot_value, perp_notional = market_equity(day)
+
+        if config.intrabar:
+            worst_spot = sum(positions[s]["qty"] * float(spot_maps[s][day].low) for s in symbols)
+            worst_perp_unreal = sum(
+                positions[s]["qty"] * (positions[s]["perp_entry"] - float(perp_maps[s][day].high))
+                for s in symbols
+            )
+            worst_equity = cash + worst_spot + worst_perp_unreal
+            worst_notional = sum(positions[s]["qty"] * float(perp_maps[s][day].high) for s in symbols)
+            if worst_notional > 0 and worst_equity < config.maintenance_margin_rate * worst_notional:
+                intrabar_breach_days += 1
+
+        if config.rebalance and equity > 0:
+            cash, rebalance_fees, trades = _rebalance_pairs(
+                positions, cash, equity, spot_maps, perp_maps, day, config
+            )
+            total_rebalance_fees += rebalance_fees
+            rebalance_trades += trades
+            equity, _, perp_notional = market_equity(day)
+
         maintenance = config.maintenance_margin_rate * perp_notional
         initial_required = config.initial_margin_rate * perp_notional
         ratio = equity / perp_notional if perp_notional > 0 else float("inf")
@@ -315,6 +391,9 @@ def simulate_carry_basis(
         "initial_margin_required": initial_margin,
         "min_margin_ratio": min_margin_ratio,
         "margin_call_days": margin_call_days,
+        "rebalance_fees": total_rebalance_fees,
+        "rebalance_trades": rebalance_trades,
+        "intrabar_breach_days": intrabar_breach_days,
         "liquidated": liquidated,
         "liquidation_day": liquidation_day,
         "metrics": metrics,
