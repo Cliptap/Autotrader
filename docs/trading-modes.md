@@ -59,7 +59,9 @@ ejecuta los ciclos con fills simulados, fees y slippage.
 Reglas:
 
 - cada operación con stop y objetivo documentados antes de abrir;
-- máximo 2% de riesgo por operación, máximo 5 operaciones por día;
+- sin tope fijo de operaciones: la frecuencia la limitan los circuit breakers
+  (pérdida diaria ≥ 3%, drawdown ≥ 10% real / 15% paper, pausa tras 3 pérdidas
+  consecutivas) y un presupuesto de costos de ≤ 0.5% del equity por día;
 - toda entrada tiene tesis escrita; sin tesis, no hay operación.
 
 Es el único modo que puede durar meses. La mayoría de las estrategias mueren

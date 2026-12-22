@@ -23,7 +23,7 @@ paper registrada en el journal y en `state/paper.json`.
 3. Relación riesgo/beneficio mínima **1:2**.
 4. Drawdown máximo: **15% en paper**, **10% antes de capital real**.
 5. Posición individual: máximo **10% del capital**.
-6. Máximo **5 operaciones por día**.
+6. **Sin tope fijo de operaciones diarias.** La frecuencia la limitan los circuit breakers en código —pérdida diaria ≥ 3% del equity, drawdown ≥ 10% real / 15% paper, pausa tras 3 pérdidas consecutivas— y el costo: cada entrada debe justificar su costo estimado y el acumulado de fees+slippage del día no puede superar **0.5% del equity** (revisar journal/venue antes de abrir).
 7. Al menos **3 activos distintos** en cartera; máximo 2 del mismo sector.
 8. Tras **3 pérdidas consecutivas**, pausa el resto del día.
 9. Los stops solo se mueven **a favor**.

@@ -11,9 +11,11 @@ conflicto, manda el script.
 | --- | --- | --- |
 | Riesgo por operación | ≤ 2% del equity | Distancia al stop × cantidad |
 | Posición individual | ≤ 10% del capital | Notional |
+| Pérdida diaria máxima | ≥ 3% del equity | Equity vs inicio del día |
 | Drawdown máximo (paper) | 15% | Equity vs máximo previo |
 | Drawdown máximo (real) | 10% | Equity vs máximo previo |
-| Operaciones por día | ≤ 5 | Journal |
+| Operaciones por día | Sin tope fijo | Frecuencia limitada por los breakers y por el presupuesto de costos |
+| Presupuesto de costos diario | ≤ 0.5% del equity | Fees + slippage acumulados del día (journal/venue) |
 | Activos distintos | ≥ 3 | Cartera abierta |
 | Relación riesgo/beneficio | ≥ 1:2 | Distancia a stop vs objetivo |
 | Stop obligatorio | Sí | Toda posición abierta |
