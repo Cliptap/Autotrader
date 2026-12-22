@@ -316,6 +316,7 @@ def add_data_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--start", default=None, help="YYYY-MM-DD (filtra barras)")
     parser.add_argument("--end", default=None, help="YYYY-MM-DD (filtra barras)")
     parser.add_argument("--interval", choices=("5m", "1h", "1d"), default="1h")
+    parser.add_argument("--market", choices=("spot", "futures", "stocks"), default="spot")
 
 
 def add_strategy_arguments(parser: argparse.ArgumentParser) -> None:
@@ -386,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     symbols = [symbol.strip().upper() for symbol in args.symbols.split(",") if symbol.strip()]
     try:
-        series = load_symbols(args.data, symbols, args.interval)
+        series = load_symbols(args.data, symbols, args.interval, market=args.market)
     except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -422,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
         bench_bars = series.get(benchmark_symbol)
         if bench_bars is None:
             try:
-                loaded = load_symbols(args.data, [benchmark_symbol], args.interval)
+                loaded = load_symbols(args.data, [benchmark_symbol], args.interval, market=args.market)
                 bench_bars = filter_bars_by_date(
                     loaded[benchmark_symbol], start_date, end_date
                 )
@@ -538,7 +539,12 @@ def main(argv: list[str] | None = None) -> int:
                 "max_hold": args.max_hold if args.strategy == "meanrev" else None,
             },
             data={
-                "source": "binance_vision",
+                "source": {
+                    "spot": "binance_vision",
+                    "futures": "binance_vision_um",
+                    "stocks": "yahoo_finance",
+                }.get(args.market, args.market),
+                "market": args.market,
                 "symbols": symbols,
                 "interval": args.interval,
                 "bars": len(result.timeline),

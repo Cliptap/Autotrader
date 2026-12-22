@@ -49,8 +49,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   ~2027-01-19 (4 semanas); P8.5 carry hasta ~2027-01-19 (4 semanas); P6.2
   forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: P9.3 (estrategia de acciones/ETF con ficha +
-  backtest); P8.5/P4.3/P2.4 forward ya en curso.
+- **Próximo paso de research**: P9.3 continuar — ficha TSMOM long/short sobre
+  ETFs (menos churn) o CSMOM; P8.5/P4.3/P2.4 forward ya en curso.
 - **Verificación**: suite completa 362 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-22
@@ -184,8 +184,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   legs cancelados, close @726.12; 0 órdenes abiertas; AAPL 3 existente intacto).
   Log en `cliptap-scanner/state/alpaca_paper_smoke.json`.
 - [ ] **P9.3** Estrategia de acciones/ETF pre-registrada + backtest con costos y
-  datos (Alpaca/IEX o similar) antes de cualquier paper forward; no hay señal
-  validada todavía. P4.3/P2.4 son TSMOM crypto; no mezclar.
+  datos (Yahoo) antes de cualquier paper forward; no hay señal validada todavía.
+  P4.3/P2.4 son TSMOM crypto; no mezclar.
+  **Estado 2026-12-22**: capa de datos lista — `research_backtest.py` ganó
+  `--market stocks`, caché de 8 ETFs (SPY, QQQ, IWM, EFA, EEM, GLD, TLT, DBC)
+  2008-01→2026-12 en `data/history/klines/stocks/`. Primera ficha
+  [`tsmom-etf-2026-12-22.md`](../research/hypotheses/tsmom-etf-2026-12-22.md)
+  (TSMOM long-only del baseline crypto) **rechazada** (`t-9fb4746a`): churn 5658
+  trades destruye la señal (neto −88.41% vs gross +17.78%). Próximas fichas:
+  TSMOM long/short, menos churn (lookbacks más largos / banda ancha / rebalanceo
+  semanal), CSMOM entre ETFs, vol target más alto.
 - [ ] **P9.4** Polymarket: research de edge disponible, ejecución real fuera de
   alcance hasta diseño de custodia; no ejecutar.
 - [ ] **P9.5** Si se quiere más frecuencia, nuevas ideas (pairs, mean reversion
