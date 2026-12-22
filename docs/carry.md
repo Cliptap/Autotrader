@@ -24,7 +24,12 @@ funding negativo.
   Sharpe 3.95, funding $43,712: DD 22.85% y 355 días de margin call
   (margen mínimo 0.119 vs inicial 0.20). Reporte:
   [`research/reports/funding-carry-basis-2026-12-22.md`](../research/reports/funding-carry-basis-2026-12-22.md).
-  Próxima variante: rebalanceo/cap de notional (ficha nueva).
+- Rebalanceo de notional (P8.4, [`carry-rebalanced-2026-12-22.md`](../research/hypotheses/carry-rebalanced-2026-12-22.md),
+  trial `t-15378682` **candidato**): rebalanceo diario a 20% del equity actual
+  por símbolo (banda 5%) corrige DD 22.85% → 13.01% y 355 → 0 margin calls.
+  Retorno honesto +20.87% (~3.1% CAGR, Sharpe 0.94); sensibilidad intrabar
+  (`t-f70295ca`) 0 brechas. Reporte:
+  [`research/reports/funding-carry-rebalanced-2026-12-22.md`](../research/reports/funding-carry-rebalanced-2026-12-22.md).
 
 ```bash
 python scripts/research_funding_carry.py --model simplified --notional-pct 0.25
@@ -66,6 +71,41 @@ python scripts/reconcile_carry.py \
 python scripts/reconcile_carry.py \
   --spot-json '{"BTCUSDT": 0.02}' --perp-json '{"BTCUSDT": 0.02}' --json
 ```
+
+## Paper forward (P8.5)
+
+`carry_trader.py` corre el carry rebalanceado en paper con `CarryPaperVenue`
+(`state/carry_paper.json`) y datos públicos de Binance (spot ticker, perp
+`premiumIndex` mark price y funding 8h; sin claves, sin órdenes reales).
+
+Ciclo (`--once`, horario vía Task Scheduler `AutotraderCarryTrader`):
+
+1. abre los 4 pares (spot long + perp short) a 20% del equity cada uno si está plano;
+2. devenga funding desde el último settlement 8h procesado (nunca histórico);
+3. rebalancea el notional **una vez por día UTC** a 20% del equity actual (banda 5%, `rebalance_pair`);
+4. chequea margen cruzado y **liquida** si `equity < margen de mantenimiento`;
+5. self-check de dos patas (`reconcile_two_leg`) y persiste.
+
+```bash
+python carry_trader.py --once              # un ciclo
+python carry_trader.py --once --dry-run    # sin tocar estado
+python carry_trader.py run --interval-seconds 3600
+python scripts/reconcile_carry.py --state state/carry_paper.json --json
+```
+
+El estado (`state/carry_paper.json`) guarda `spot`/`perp` con qty idéntica,
+`cash`, `funding_collected`, `last_funding_time` y `last_rebalance_day`. El log
+de acciones va a `state/carry_trader_log.jsonl`. La salida del scheduler va a
+`state/carry_trader_run.log`.
+
+- **Stop / riesgo**: al ser delta-neutral, el riesgo duro es la liquidación por
+  margen (mantenimiento 10% del notional perp = ~8% del equity), no un stop
+  direccional. El rebalanceo diario mantiene el margen en ~1.25x equity.
+- **Límites del paper forward**: rebalanceo en el primer ciclo del día UTC (no
+  en el cierre exacto); funding sobre el mark perp actual (no el mark del
+  instante del settlement); `last_funding_time` avanza globalmente (si un fetch
+  falla, ese símbolo puede perder un settlement y recuperarlo al siguiente
+  ciclo dentro de la ventana de lookback).
 
 ## Límites
 

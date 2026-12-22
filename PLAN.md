@@ -9,7 +9,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 ## Estado (2026-12-22)
 
 - **Fase actual**: P4.3 forward test paper (baseline TSMOM, desde 2026-12-21) +
-  P2.4 variantes paper en paralelo (overlay, funding, combined, desde 2026-12-22).
+  P2.4 variantes paper en paralelo (overlay, funding, combined, desde 2026-12-22)
+  + **P8.5 carry rebalanceado paper (desde 2026-12-22)**.
 - P0–P3 completos. P4.1, P4.2, P5.x, P6.0 y P6.1 completos.
 - **Tareas programadas activas**:
   - `AutotraderPaperTrader`: horaria, `trader.py --once --strategy all`, libros
@@ -45,9 +46,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (bracket SPY 1 share comprado/cerrado, legs cancelados, 0 órdenes abiertas;
   AAPL existente intacto). Falta estrategia de acciones (P9.3).
 - **Pendientes por calendario**: P4.3 hasta ~2027-01-18 (4 semanas); P2.4 hasta
-  ~2027-01-19 (4 semanas); P6.2 forward desde ~2027-01-04 (≥2 semanas de
-  `stored_at` real). P7.1 bloqueado hasta cumplir criterios de promoción.
-- **Próximo paso de research**: P8.5 (paper forward del carry rebalanceado).
+  ~2027-01-19 (4 semanas); P8.5 carry hasta ~2027-01-19 (4 semanas); P6.2
+  forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
+  hasta cumplir criterios de promoción.
+- **Próximo paso de research**: P9.3 (estrategia de acciones/ETF con ficha +
+  backtest); P8.5/P4.3/P2.4 forward ya en curso.
 - **Verificación**: suite completa 362 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-22
@@ -152,6 +155,14 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - [ ] **P8.5** Paper forward del carry con `CarryPaperVenue` + reconciliación de
   dos patas + tarea programada (dos precios spot/perp y funding 8h); nunca live
   directo.
+  **Estado 2026-12-22: iniciado y corriendo en paper.** `carry_venue.py` ganó
+  `rebalance_pair()` (trim/add simétrico a target, banda 5%, con guard de cash);
+  `carry_trader.py` (runner `--once`/`run`) abre 4 pares, devenga funding 8h
+  (solo desde el primer run), rebalancea diario, chequea margen y liquida; tarea
+  horaria `AutotraderCarryTrader` registrada, estado en `state/carry_paper.json`
+  (4 pares abiertos, margen ~1.25x), log en `state/carry_trader_run.log`.
+  Criterio de salida: ~4 semanas en paper (~2027-01-19) con reconcile limpio,
+  comparando contra el backtest P8.4 (DD < 15%, 0 margin calls).
 - [x] **P8.6** Reversión a la media intradía 1h/5m (ficha `meanrev-intraday`):
   rechazada (primaria −84.42%, Sharpe −2.21, DD 86.39%, WR 49.97%, PF 0.741;
   5m −90.71%, maker optimista −61.38%; 11 trials). Reporte:

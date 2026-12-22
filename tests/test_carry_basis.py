@@ -113,6 +113,38 @@ def test_rebalance_trims_notional_on_rally_and_tracks_fees():
     assert unhedged["min_margin_ratio"] < rebalanced["min_margin_ratio"]
 
 
+def test_venue_rebalance_pair_trims_and_increases(tmp_path):
+    venue = CarryPaperVenue(path=tmp_path / "rebalance_paper.json", initial_equity=10_000.0)
+    opened = venue.open_pair("AAA", 2_000.0, spot_price=100.0, perp_price=100.0)
+    assert opened is not None
+    assert venue.state["spot"]["AAA"]["qty"] == pytest.approx(20.0)
+
+    # Price doubles; target notional stays 2000 -> trim to qty 10.
+    trimmed = venue.rebalance_pair("AAA", 2_000.0, spot_price=200.0, perp_price=200.0, band=0.05)
+    assert trimmed is not None
+    assert trimmed["side"] == "reduce"
+    assert venue.state["spot"]["AAA"]["qty"] == pytest.approx(10.0)
+    assert venue.state["perp"]["AAA"]["qty"] == pytest.approx(10.0)
+
+    # Target notional rises to 4000 at flat price -> add back to qty 40.
+    added = venue.rebalance_pair("AAA", 4_000.0, spot_price=100.0, perp_price=100.0, band=0.05)
+    assert added is not None
+    assert added["side"] == "increase"
+    assert venue.state["spot"]["AAA"]["qty"] == pytest.approx(40.0)
+    assert venue.state["perp"]["AAA"]["qty"] == pytest.approx(40.0)
+
+
+def test_venue_rebalance_pair_respects_band_and_cash(tmp_path):
+    venue = CarryPaperVenue(path=tmp_path / "rebalance_band_paper.json", initial_equity=10_000.0)
+    assert venue.open_pair("AAA", 2_000.0, 100.0, 100.0) is not None
+    # Tiny deviation within the 5% band -> no trade.
+    assert venue.rebalance_pair("AAA", 2_010.0, 100.0, 100.0, band=0.05) is None
+    # Huge target notional exceeds available cash -> rejected, position unchanged.
+    before = venue.state["spot"]["AAA"]["qty"]
+    assert venue.rebalance_pair("AAA", 1_000_000.0, 100.0, 100.0, band=0.05) is None
+    assert venue.state["spot"]["AAA"]["qty"] == pytest.approx(before)
+
+
 def test_paper_venue_open_funding_close_and_margin(tmp_path):
     venue = CarryPaperVenue(path=tmp_path / "carry_paper.json")
     venue.state["cash"] = 10_000.0

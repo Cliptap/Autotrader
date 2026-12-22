@@ -167,6 +167,75 @@ class CarryPaperVenue:
         self.state["funding_collected"] = float(self.state.get("funding_collected", 0.0)) + amount
         return amount
 
+    def rebalance_pair(
+        self,
+        symbol: str,
+        target_notional: float,
+        spot_price: float,
+        perp_price: float,
+        band: float = 0.05,
+        now: datetime | None = None,
+    ) -> dict[str, Any] | None:
+        """Adjust both legs so the perp notional equals ``target_notional``.
+
+        Keeps the pair delta-neutral (spot qty == perp qty) and only trades when
+        the relative qty deviation exceeds ``band``. Symmetric: trims when the
+        position is too large (realizes spot proceeds + perp PnL) and adds when
+        it is too small (buys spot, re-averages the short perp entry). Returns a
+        trade dict, or ``None`` when no trade is needed or it cannot be filled.
+        """
+        symbol = symbol.upper()
+        spot_position = (self.state.get("spot") or {}).get(symbol)
+        perp_position = (self.state.get("perp") or {}).get(symbol)
+        if not spot_position or not perp_position:
+            return None
+        if target_notional <= 0 or spot_price <= 0 or perp_price <= 0:
+            return None
+        qty = float(spot_position["qty"])
+        target_qty = target_notional / perp_price
+        if qty <= 0 or abs(target_qty - qty) / qty <= band:
+            return None
+        delta = target_qty - qty
+        cash = float(self.state.get("cash", 0.0))
+        if delta < 0:
+            reduce = -delta
+            spot_sell = spot_price * (1.0 - self.spot_slippage)
+            spot_proceeds = reduce * spot_sell
+            spot_fee = spot_proceeds * self.spot_fee
+            perp_buy = perp_price * (1.0 + self.perp_slippage)
+            perp_pnl = reduce * (float(perp_position["entry_price"]) - perp_buy)
+            perp_fee = reduce * perp_buy * self.perp_fee
+            cash += spot_proceeds - spot_fee + perp_pnl - perp_fee
+            fees = spot_fee + perp_fee
+            perp_entry = float(perp_position["entry_price"])
+        else:
+            add = delta
+            spot_buy = spot_price * (1.0 + self.spot_slippage)
+            spot_cost = add * spot_buy
+            spot_fee = spot_cost * self.spot_fee
+            perp_sell = perp_price * (1.0 - self.perp_slippage)
+            perp_fee = add * perp_sell * self.perp_fee
+            if spot_cost + spot_fee + perp_fee > cash:
+                return None
+            new_qty = qty + add
+            perp_entry = (qty * float(perp_position["entry_price"]) + add * perp_sell) / new_qty
+            cash -= spot_cost + spot_fee + perp_fee
+            fees = spot_fee + perp_fee
+        self.state["cash"] = cash
+        self.state["spot"][symbol]["qty"] = target_qty
+        self.state["perp"][symbol]["qty"] = target_qty
+        self.state["perp"][symbol]["entry_price"] = perp_entry
+        return {
+            "symbol": symbol,
+            "side": "reduce" if delta < 0 else "increase",
+            "delta_qty": delta,
+            "qty": target_qty,
+            "spot_price": spot_price,
+            "perp_price": perp_price,
+            "fees": fees,
+            "rebalanced_at": _iso(now),
+        }
+
     def close_pair(
         self,
         symbol: str,
