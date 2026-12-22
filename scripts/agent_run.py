@@ -20,7 +20,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from env import load_env  # noqa: E402
+
 DEFAULT_LOG_DIR = ROOT / "state" / "agent_runs"
+ENV_FILES = (ROOT / ".env", ROOT.parent / ".env")
 
 
 def build_command(command: str, model: str | None = None, title: str | None = None) -> list[str]:
@@ -93,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         print(" ".join(build_command(args.command, args.model)))
         return 0
 
+    load_env(*ENV_FILES)
     result = run_agent(args.command, model=args.model, timeout=args.timeout)
     print(f"exit={result['exit']} seconds={result['seconds']} log={result['log']}")
     return 0 if result["exit"] == 0 else 1

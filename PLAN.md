@@ -36,6 +36,14 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   86.39%, WR 49.97%, PF 0.741; 5m −90.71%, Sharpe −11.06; maker optimista
   −61.38%. Trials `t-6de7ac99`, `t-92aa7284`, `t-7416d48a` y grilla 1h.
   Reporte: `research/reports/meanrev-intraday-2026-12-22.md`.
+- Carry de funding delta-neutral (modelo simplificado siempre-invertido):
+  **candidato** (`t-b756ec05`) — +35.41% neto, Sharpe 2.66, DD 9.54%, 72.1% de
+  días con funding positivo, tras fees de entrada/salida. Es un techo optimista
+  (sin basis/margen/liquidación); requiere módulo long/short spot+perp y paper
+  antes de usarse. Reporte: `research/reports/funding-carry-2026-12-22.md`.
+- Research planning asistido por OpenCode: `scripts/social_digest.py` +
+  comando `/research-planning` vía `agent_run.py` (candidatos a
+  `research/hypotheses/candidates/`, sin órdenes).
 - Research infra: `research_sweep.py` (PBO/DSR) y export de equity CSV/PNG +
   benchmark automático en `research_backtest.py`. Risk backlog: journal
   automático desde `risk_engine`, órdenes en vuelo en reconcile y HALT en MCP CCXT.

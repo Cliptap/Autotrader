@@ -135,6 +135,17 @@ python scripts/agent_run.py --command daily-review          # log en state/agent
 python scripts/agent_run.py --command research-hypothesis   # loop de investigación
 ```
 
+Planning asistido por modelo en otra línea (usa `OPENCODE_GO_API` del `.env`;
+no toca ejecución ni claves de broker):
+
+```bash
+python scripts/social_digest.py                             # .opencode/knowledge/SOCIAL_DIGEST.md
+python scripts/agent_run.py --command research-planning     # candidatos en research/hypotheses/candidates/
+```
+
+`research-planning` solo escribe tarjetas candidatas para revisión humana; no
+corre backtests, no modifica estrategias y no autoriza operaciones.
+
 `agent_run.py` ejecuta `opencode run --command <nombre>`, guarda stdout/stderr
 en `state/agent_runs/` y devuelve el exit code. Los comandos disponibles están en
 `.opencode/commands/`: `daily-review` (supervisión, sin órdenes) y
