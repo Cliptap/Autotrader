@@ -134,6 +134,45 @@ operaciones simuladas, y eso exige semanas de snapshots.
   llegaron al feed, no las que existieron y no se publicaron.
 - **Fees fijos.** No modela maker/taker distinto ni descuentos por volumen.
 
+## Research harness: sweep, PBO y DSR
+
+`scripts/research_sweep.py` corre una grilla de configuraciones sobre el mismo
+histórico (`research/sweep.py`) y reporta por configuración retorno, Sharpe,
+drawdown, DSR y PBO (CSCV). El registro de trials se lee pero no se escribe
+salvo `--record`; para pruebas usar `--trials-path` temporal.
+
+```bash
+python scripts/research_sweep.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT \
+  --interval 1d --strategy tsmom \
+  --param lookbacks=10,20,40\|20,40,80 --param vol_target=0.1,0.2 \
+  --out research/reports/sweep.md
+```
+
+Formatos de grilla: `--param key=v1,v2\|v3,v4` (para valores con coma, como
+lookbacks, usar `\|` entre alternativas) o `--grid-json '{"key":[v1,v2]}'`.
+El DSR de cada configuración usa `trials = trials del registro + configs de la
+grilla` y la varianza combinada de Sharpe por período; documentado en
+`research/sweep.py`.
+
+## Curvas de equity y benchmark
+
+`scripts/research_backtest.py` agrega exportación y comparación automática:
+
+```bash
+python scripts/research_backtest.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT \
+  --interval 1d --strategy tsmom --benchmark BTCUSDT \
+  --equity-csv state/equity.csv --equity-png state/equity.png --json
+```
+
+- `--equity-csv` escribe `timestamp_ms,datetime_utc,equity[,benchmark_equity]`.
+- `--equity-png` dibuja la curva (usa matplotlib, si no Pillow, y si no un
+  encoder PNG mínimo de stdlib) sin dependencias de red.
+- `--benchmark SYMBOL` corre buy-and-hold con los mismos costos/cash sobre la
+  misma línea temporal y agrega `benchmark` al JSON (`total_return`, `sharpe`,
+  `max_drawdown`, `excess_return`, `excess_sharpe`). Si el símbolo no tiene
+  datos compatibles avisa y omite la comparación.
+- `--trials-path` permite aislar el registro de trials en tests/reportes.
+
 ## Cuándo correrlo
 
 | Momento | Para qué |

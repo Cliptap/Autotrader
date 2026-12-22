@@ -4,6 +4,7 @@
 Usage:
     python scripts/research_backtest.py --symbols BTCUSDT --interval 1h --strategy buyhold
     python scripts/research_backtest.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT --interval 1d --strategy buyhold --json
+    python scripts/research_backtest.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT --interval 1d --strategy tsmom --equity-csv state/equity.csv --equity-png state/equity.png
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import json
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -29,6 +31,7 @@ from research.metrics import (  # noqa: E402
     sharpe_per_period,
     skewness,
 )
+from research.reporting import write_equity_csv, write_equity_png  # noqa: E402
 from research.trials import record_trial, trial_stats  # noqa: E402
 
 PERIODS_PER_YEAR = {"1h": 8760.0, "1d": 365.0}
@@ -43,19 +46,37 @@ def equal_weight(symbols: list[str]):
     return strategy
 
 
+def default_lookbacks(interval: str, strategy: str = "tsmom") -> tuple[int, ...]:
+    if strategy == "csmom":
+        return (20, 40, 80)
+    return (168, 336, 672) if interval == "1h" else (20, 40, 80)
+
+
+def default_vol_window(interval: str) -> int:
+    return 168 if interval == "1h" else 30
+
+
+def parse_lookbacks(value, default: tuple[int, ...]) -> tuple[int, ...]:
+    if value is None:
+        return default
+    if isinstance(value, str):
+        text = value.strip()
+        if text.startswith("(") and text.endswith(")"):
+            text = text[1:-1]
+        return tuple(int(item.strip()) for item in text.split(",") if item.strip())
+    return tuple(int(item) for item in value)
+
+
 def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
     if name == "buyhold":
         return equal_weight(symbols) if len(symbols) > 1 else buy_and_hold(symbols[0])
     if name == "tsmom":
         from research.strategies.tsmom import Tsmom, TsmomParams
 
-        default_lookbacks = (168, 336, 672) if args.interval == "1h" else (20, 40, 80)
-        lookbacks = (
-            tuple(int(item) for item in args.lookbacks.split(","))
-            if args.lookbacks
-            else default_lookbacks
+        lookbacks = parse_lookbacks(
+            getattr(args, "lookbacks", None), default_lookbacks(args.interval)
         )
-        vol_window = args.vol_window or (168 if args.interval == "1h" else 30)
+        vol_window = getattr(args, "vol_window", None) or default_vol_window(args.interval)
         return Tsmom(
             symbols,
             TsmomParams(
@@ -69,13 +90,10 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
     if name in ("tsmom_fng", "tsmom_funding", "tsmom_overlay"):
         from research.strategies.tsmom import TsmomParams
 
-        default_lookbacks = (168, 336, 672) if args.interval == "1h" else (20, 40, 80)
-        lookbacks = (
-            tuple(int(item) for item in args.lookbacks.split(","))
-            if args.lookbacks
-            else default_lookbacks
+        lookbacks = parse_lookbacks(
+            getattr(args, "lookbacks", None), default_lookbacks(args.interval)
         )
-        vol_window = args.vol_window or (168 if args.interval == "1h" else 30)
+        vol_window = getattr(args, "vol_window", None) or default_vol_window(args.interval)
         base_params = TsmomParams(
             lookbacks=lookbacks,
             vol_window=vol_window,
@@ -128,12 +146,10 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
     if name == "csmom":
         from research.strategies.csmom import Csmom, CsmomParams
 
-        lookbacks = (
-            tuple(int(item) for item in args.lookbacks.split(","))
-            if args.lookbacks
-            else (20, 40, 80)
+        lookbacks = parse_lookbacks(
+            getattr(args, "lookbacks", None), default_lookbacks(args.interval, name)
         )
-        vol_window = args.vol_window or 30
+        vol_window = getattr(args, "vol_window", None) or default_vol_window(args.interval)
         return Csmom(
             symbols,
             CsmomParams(
@@ -149,13 +165,115 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
     raise SystemExit(f"estrategia desconocida: {name}")
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Backtest v2 sobre el histórico local.")
+def filter_bars_by_date(
+    bars: Sequence[Bar], start_date: date | None, end_date: date | None
+) -> list[Bar]:
+    if not start_date and not end_date:
+        return list(bars)
+    selected: list[Bar] = []
+    for bar in bars:
+        day = datetime.fromtimestamp(bar.timestamp / 1000, tz=timezone.utc).date()
+        if start_date and day < start_date:
+            continue
+        if end_date and day > end_date:
+            continue
+        selected.append(bar)
+    return selected
+
+
+def filter_series_by_date(
+    series: dict[str, list[Bar]], start_date: date | None, end_date: date | None
+) -> dict[str, list[Bar]]:
+    return {
+        symbol: filter_bars_by_date(bars, start_date, end_date)
+        for symbol, bars in series.items()
+    }
+
+
+def build_config(args: argparse.Namespace, symbols: list[str]) -> Config:
+    funding: dict[str, dict[int, float]] = {}
+    if args.funding:
+        for symbol in symbols:
+            rates = load_funding(Path(args.data) / "funding" / f"{symbol}.csv")
+            if rates:
+                funding[symbol] = rates
+    return Config(
+        initial_cash=args.cash,
+        fee_rate=args.fee,
+        slippage=args.slippage,
+        funding=funding,
+        max_weight=args.max_weight,
+        max_total_weight=args.max_total_weight,
+        rebalance_threshold=args.rebalance_threshold,
+    )
+
+
+def benchmark_config_from(config: Config) -> Config:
+    """Same cash/costs as the strategy, but fully invested buy-and-hold."""
+    return Config(
+        initial_cash=config.initial_cash,
+        fee_rate=config.fee_rate,
+        slippage=config.slippage,
+        max_weight=1.0,
+        max_total_weight=1.0,
+        rebalance_threshold=config.rebalance_threshold,
+        fee_rates=dict(config.fee_rates),
+        funding=config.funding,
+    )
+
+
+def run_benchmark(
+    bars: Sequence[Bar],
+    symbol: str,
+    timeline: Sequence[int],
+    config: Config,
+    periods_per_year: float,
+    strategy_metrics: dict,
+) -> tuple[list[float], dict] | None:
+    """Run buy-and-hold on the strategy's exact timeline; None if impossible."""
+    timeline_set = set(timeline)
+    aligned_bars = [bar for bar in bars if bar.timestamp in timeline_set]
+    if len(aligned_bars) < 2:
+        return None
+    result = run_backtest(
+        {symbol: aligned_bars}, buy_and_hold(symbol), benchmark_config_from(config)
+    )
+    if list(result.timeline) != list(timeline):
+        return None
+    metrics = performance(result.equity, periods_per_year)
+    strategy_total = strategy_metrics.get("total_return")
+    benchmark_total = metrics.get("total_return")
+    strategy_sharpe = strategy_metrics.get("sharpe")
+    benchmark_sharpe = metrics.get("sharpe")
+    payload = {
+        "symbol": symbol,
+        "metrics": metrics,
+        "total_return": benchmark_total,
+        "sharpe": benchmark_sharpe,
+        "max_drawdown": metrics.get("max_drawdown"),
+        "excess_return": (
+            strategy_total - benchmark_total
+            if strategy_total is not None and benchmark_total is not None
+            else None
+        ),
+        "excess_sharpe": (
+            strategy_sharpe - benchmark_sharpe
+            if strategy_sharpe is not None and benchmark_sharpe is not None
+            else None
+        ),
+    }
+    return result.equity, payload
+
+
+def add_data_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--data", default=str(ROOT / "data" / "history"))
     parser.add_argument("--symbols", default="BTCUSDT")
     parser.add_argument("--start", default=None, help="YYYY-MM-DD (filtra barras)")
     parser.add_argument("--end", default=None, help="YYYY-MM-DD (filtra barras)")
     parser.add_argument("--interval", choices=("1h", "1d"), default="1h")
+
+
+def add_strategy_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--strategy", default="buyhold")
     parser.add_argument("--cash", type=float, default=10_000.0)
     parser.add_argument("--fee", type=float, default=0.001, help="fee por lado (fracción)")
@@ -174,11 +292,37 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--funding-multiplier", type=float, default=0.5)
     parser.add_argument("--rebalance-threshold", type=float, default=0.02, help="banda muerta de rebalanceo (fracción del equity)")
     parser.add_argument("--regime-window", type=int, default=200)
+
+
+def add_output_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--record", action="store_true", help="registrar el trial")
     parser.add_argument("--verdict", default="pending")
     parser.add_argument("--notes", default="")
+    parser.add_argument(
+        "--trials-path",
+        default=None,
+        help="ruta alternativa al registro de trials (default: research/trials.jsonl)",
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Backtest v2 sobre el histórico local.")
+    add_data_arguments(parser)
+    add_strategy_arguments(parser)
+    add_output_arguments(parser)
+    parser.add_argument(
+        "--benchmark",
+        default="BTCUSDT",
+        help="símbolo buy-and-hold de comparación (vacío para desactivar)",
+    )
+    parser.add_argument("--equity-csv", default=None, help="exportar curva de equity a CSV")
+    parser.add_argument("--equity-png", default=None, help="exportar curva de equity a PNG")
     return parser
+
+
+def _format_optional(value: float | None, digits: int = 2) -> str:
+    return "n/a" if value is None else f"{value:.{digits}f}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -196,38 +340,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    funding: dict[str, dict[int, float]] = {}
-    if args.funding:
-        for symbol in symbols:
-            rates = load_funding(Path(args.data) / "funding" / f"{symbol}.csv")
-            if rates:
-                funding[symbol] = rates
-
     start_date = date.fromisoformat(args.start) if args.start else None
     end_date = date.fromisoformat(args.end) if args.end else None
     if start_date or end_date:
-        filtered: dict[str, list[Bar]] = {}
-        for symbol, bars in series.items():
-            selected = []
-            for bar in bars:
-                day = datetime.fromtimestamp(bar.timestamp / 1000, tz=timezone.utc).date()
-                if start_date and day < start_date:
-                    continue
-                if end_date and day > end_date:
-                    continue
-                selected.append(bar)
-            filtered[symbol] = selected
-        series = filtered
+        series = filter_series_by_date(series, start_date, end_date)
 
-    config = Config(
-        initial_cash=args.cash,
-        fee_rate=args.fee,
-        slippage=args.slippage,
-        funding=funding,
-        max_weight=args.max_weight,
-        max_total_weight=args.max_total_weight,
-        rebalance_threshold=args.rebalance_threshold,
-    )
+    config = build_config(args, symbols)
     strategy = build_strategy(args.strategy, symbols, args)
     result = run_backtest(series, strategy, config)
 
@@ -235,7 +353,8 @@ def main(argv: list[str] | None = None) -> int:
     metrics = performance(result.equity, periods)
     returns = returns_from_equity(result.equity)
     sr = sharpe_per_period(returns) or 0.0
-    stats = trial_stats()
+    trial_path = Path(args.trials_path) if args.trials_path else None
+    stats = trial_stats(trial_path)
     dsr = deflated_sharpe(
         sr,
         len(returns),
@@ -244,6 +363,57 @@ def main(argv: list[str] | None = None) -> int:
         trials=max(stats["n"], 1),
         trial_sr_variance=stats["sharpe_variance"],
     )
+
+    benchmark_symbol = args.benchmark.strip().upper() if args.benchmark else None
+    benchmark_equity: list[float] | None = None
+    benchmark_payload: dict | None = None
+    if benchmark_symbol:
+        bench_bars = series.get(benchmark_symbol)
+        if bench_bars is None:
+            try:
+                loaded = load_symbols(args.data, [benchmark_symbol], args.interval)
+                bench_bars = filter_bars_by_date(
+                    loaded[benchmark_symbol], start_date, end_date
+                )
+            except (FileNotFoundError, ValueError, OSError) as exc:
+                print(
+                    f"warning: benchmark {benchmark_symbol} no disponible: {exc}",
+                    file=sys.stderr,
+                )
+                bench_bars = None
+        if bench_bars is not None:
+            outcome = run_benchmark(
+                bench_bars, benchmark_symbol, result.timeline, config, periods, metrics
+            )
+            if outcome is not None:
+                benchmark_equity, benchmark_payload = outcome
+            else:
+                print(
+                    f"warning: benchmark {benchmark_symbol} sin timeline compatible; "
+                    "se omite la comparación",
+                    file=sys.stderr,
+                )
+
+    try:
+        if args.equity_csv:
+            write_equity_csv(
+                args.equity_csv,
+                result.timeline,
+                result.equity,
+                benchmark_equity=benchmark_equity,
+            )
+        if args.equity_png:
+            write_equity_png(
+                args.equity_png,
+                result.timeline,
+                result.equity,
+                benchmark_equity=benchmark_equity,
+                benchmark_symbol=benchmark_symbol if benchmark_payload else None,
+                title=f"{args.strategy} · {', '.join(symbols)} · {args.interval}",
+            )
+    except (OSError, ValueError) as exc:
+        print(f"error: no se pudo exportar equity: {exc}", file=sys.stderr)
+        return 1
 
     first_symbol = symbols[0]
     closes = [bar.close for bar in series[first_symbol]]
@@ -260,11 +430,31 @@ def main(argv: list[str] | None = None) -> int:
         "deflated_sharpe": dsr,
         "trials": stats["n"],
         "regimes": regimes,
+        "benchmark": benchmark_payload,
     }
 
     if args.record:
         data_start = datetime.fromtimestamp(min(result.timeline) / 1000, tz=timezone.utc).date().isoformat()
         data_end = datetime.fromtimestamp(max(result.timeline) / 1000, tz=timezone.utc).date().isoformat()
+        trial_result = {
+            "sharpe_per_period": sr,
+            "sharpe_annual": metrics.get("sharpe"),
+            "max_drawdown": metrics.get("max_drawdown"),
+            "dsr": dsr["dsr"],
+            "n_obs": len(returns),
+            "skew": skewness(returns),
+            "kurt": kurtosis(returns),
+        }
+        if benchmark_payload is not None:
+            trial_result.update(
+                {
+                    "benchmark_symbol": benchmark_payload["symbol"],
+                    "benchmark_total_return": benchmark_payload["total_return"],
+                    "benchmark_sharpe_annual": benchmark_payload["sharpe"],
+                    "excess_return": benchmark_payload["excess_return"],
+                    "excess_sharpe": benchmark_payload["excess_sharpe"],
+                }
+            )
         record_trial(
             hypothesis=f"{args.strategy} on {','.join(symbols)} {args.interval}",
             params={
@@ -290,17 +480,10 @@ def main(argv: list[str] | None = None) -> int:
                 "start": data_start,
                 "end": data_end,
             },
-            result={
-                "sharpe_per_period": sr,
-                "sharpe_annual": metrics.get("sharpe"),
-                "max_drawdown": metrics.get("max_drawdown"),
-                "dsr": dsr["dsr"],
-                "n_obs": len(returns),
-                "skew": skewness(returns),
-                "kurt": kurtosis(returns),
-            },
+            result=trial_result,
             verdict=args.verdict,
             notes=args.notes,
+            path=trial_path,
         )
 
     if args.json:
@@ -316,6 +499,26 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  max drawdown       {metrics['max_drawdown'] * 100:.2f}%")
     print(f"  trades             {len(result.trades)}")
     print(f"  DSR (n={max(stats['n'], 1)})     {dsr['dsr']:.3f}  (SR0 {dsr['sr0']:.4f} por período)")
+    if benchmark_payload is not None:
+        bench_metrics = benchmark_payload["metrics"]
+        print(
+            f"  benchmark {benchmark_payload['symbol']:<8} retorno total "
+            f"{bench_metrics['total_return'] * 100:+.2f}%"
+        )
+        print(
+            f"  benchmark          Sharpe {_format_optional(bench_metrics.get('sharpe'))} · "
+            f"max DD {bench_metrics['max_drawdown'] * 100:.2f}%"
+        )
+        if benchmark_payload["excess_return"] is not None:
+            print(
+                f"  exceso vs benchmark retorno "
+                f"{benchmark_payload['excess_return'] * 100:+.2f}%"
+            )
+        if benchmark_payload["excess_sharpe"] is not None:
+            print(
+                f"  exceso vs benchmark Sharpe "
+                f"{benchmark_payload['excess_sharpe']:+.2f}"
+            )
     for label, values in regimes.items():
         print(f"  régimen {label:<5}    ret medio {values['mean_return'] * 100:+.4f}% · hit {values['hit_rate'] * 100:.1f}%")
     return 0
