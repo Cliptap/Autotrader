@@ -89,6 +89,26 @@ def test_no_leverage_and_caps():
     assert sum(weights.values()) <= 0.9 + 1e-9
 
 
+def test_allow_short_preserves_negative_weights_and_caps_absolute_total():
+    config = Config(max_weight=0.6, max_total_weight=0.9, allow_short=True)
+    weights = normalize_target({"A": 0.8, "B": -0.8, "C": -1.0}, ["A", "B", "C"], config)
+    assert weights["A"] == pytest.approx(0.3)
+    assert weights["B"] == pytest.approx(-0.3)
+    assert weights["C"] == pytest.approx(-0.3)
+    assert sum(abs(weight) for weight in weights.values()) <= 0.9 + 1e-9
+
+
+def test_short_position_profits_when_price_falls():
+    def always_short(history: History) -> dict[str, float]:
+        return {"BTCUSDT": -1.0}
+
+    series = {"BTCUSDT": make_bars([100.0, 90.0, 80.0])}
+    config = Config(initial_cash=10_000.0, fee_rate=0.0, slippage=0.0, allow_short=True)
+    result = run_backtest(series, always_short, config)
+    assert any(trade.side == "sell" for trade in result.trades)
+    assert result.equity[-1] > 10_000.0
+
+
 def test_align_bars_keeps_common_timestamps():
     a = make_bars([1.0, 2.0, 3.0])
     b = make_bars([10.0, 20.0], start=1)

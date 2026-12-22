@@ -6,7 +6,9 @@ Rules that make the evaluation honest:
 * Target weights computed at the close of bar ``t`` are executed at the open of
   bar ``t + 1`` (never at the close that produced the signal).
 * Fees and slippage are charged on every trade.
-* Long-only, no leverage: weights are clamped and scaled to ``max_total_weight``.
+* Long-only by default; ``Config(allow_short=True)`` permits short positions
+  (weights and units may be negative). No leverage: absolute weights are clamped
+  and scaled to ``max_total_weight``.
 """
 
 from __future__ import annotations
@@ -70,6 +72,7 @@ class Config:
     max_weight: float = 1.0
     max_total_weight: float = 1.0
     rebalance_threshold: float = 0.001
+    allow_short: bool = False
     fee_rates: dict[str, float] = field(default_factory=dict)
     # symbol -> {timestamp_ms: rate}. Negative rates are a credit.
     funding: dict[str, dict[int, float]] = field(default_factory=dict)
@@ -123,10 +126,14 @@ def align_bars(series: dict[str, list[Bar]]) -> tuple[list[int], dict[str, list[
 def normalize_target(target: dict[str, float], symbols: list[str], config: Config) -> dict[str, float]:
     weights: dict[str, float] = {}
     for symbol in symbols:
-        weight = max(0.0, float(target.get(symbol, 0.0)))
-        if weight > 0:
-            weights[symbol] = min(weight, config.max_weight)
-    total = sum(weights.values())
+        weight = float(target.get(symbol, 0.0))
+        if config.allow_short:
+            weight = max(-config.max_weight, min(config.max_weight, weight))
+        else:
+            weight = max(0.0, min(config.max_weight, weight))
+        if weight != 0:
+            weights[symbol] = weight
+    total = sum(abs(weight) for weight in weights.values())
     if total > config.max_total_weight and total > 0:
         scale = config.max_total_weight / total
         weights = {symbol: weight * scale for symbol, weight in weights.items()}
@@ -147,14 +154,16 @@ def _rebalance(
     trades: list[Trade] = []
     threshold = config.rebalance_threshold * equity
 
-    # Sells first so the cash is available for the buys.
+    # Sells first so the cash is available for the buys. With allow_short, a
+    # "sell" can also open/extend a short (units goes negative); the target
+    # clamp guarantees long-only never oversells its held units.
     for symbol in units:
         desired = target.get(symbol, 0.0) * equity
         current = units[symbol] * opens[symbol]
         delta = desired - current
-        if delta < -threshold and units[symbol] > 0:
+        if delta < -threshold:
             price = opens[symbol] * (1 - config.slippage)
-            qty = min(units[symbol], (-delta) / opens[symbol])
+            qty = (-delta) / opens[symbol]
             value = qty * price
             fee = value * config.fee_for(symbol)
             cash += value - fee

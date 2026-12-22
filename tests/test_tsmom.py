@@ -45,6 +45,13 @@ def test_downtrend_has_no_signal():
     assert Tsmom(["BTCUSDT"], params())(view(make(closes))) == {}
 
 
+def test_downtrend_gives_short_signal_when_long_short():
+    closes = [200.0 - 0.5 * index for index in range(40)]
+    strategy = Tsmom(["BTCUSDT"], params(long_short=True))
+    weights = strategy(view(make(closes)))
+    assert weights["BTCUSDT"] < 0
+
+
 def test_warmup_is_empty():
     closes = [100.0 + index for index in range(8)]  # max lookback 10 -> needs 11 bars
     assert Tsmom(["BTCUSDT"], params())(view(make(closes))) == {}

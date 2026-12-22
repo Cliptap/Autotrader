@@ -49,8 +49,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   ~2027-01-19 (4 semanas); P8.5 carry hasta ~2027-01-19 (4 semanas); P6.2
   forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: P9.3 continuar — ficha TSMOM long/short sobre
-  ETFs (menos churn) o CSMOM; P8.5/P4.3/P2.4 forward ya en curso.
+- **Próximo paso de research**: P9.3 continuar — ficha TSMOM signo-de-retorno
+  (MOP) con rebalanceo mensual; P8.5/P4.3/P2.4 forward ya en curso.
 - **Verificación**: suite completa 362 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-22
@@ -187,13 +187,14 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   datos (Yahoo) antes de cualquier paper forward; no hay señal validada todavía.
   P4.3/P2.4 son TSMOM crypto; no mezclar.
   **Estado 2026-12-22**: capa de datos lista — `research_backtest.py` ganó
-  `--market stocks`, caché de 8 ETFs (SPY, QQQ, IWM, EFA, EEM, GLD, TLT, DBC)
-  2008-01→2026-12 en `data/history/klines/stocks/`. Primera ficha
-  [`tsmom-etf-2026-12-22.md`](../research/hypotheses/tsmom-etf-2026-12-22.md)
-  (TSMOM long-only del baseline crypto) **rechazada** (`t-9fb4746a`): churn 5658
-  trades destruye la señal (neto −88.41% vs gross +17.78%). Próximas fichas:
-  TSMOM long/short, menos churn (lookbacks más largos / banda ancha / rebalanceo
-  semanal), CSMOM entre ETFs, vol target más alto.
+  `--market stocks` y `--allow-short/--long-short` (motor long/short en
+  `research/engine.py` + `Tsmom.long_short`), caché de 8 ETFs (SPY, QQQ, IWM,
+  EFA, EEM, GLD, TLT, DBC) 2008-01→2026-12. Dos fichas **rechazadas** por churn:
+  TSMOM long-only 20/40/80 (`t-9fb4746a`, 5658 trades, neto −88.41%) y TSMOM
+  long/short 63/126/252 (`t-a69d8cac`, 5007 trades, neto −86.05%). Conclusión:
+  el breakout Donchian + rebalanceo diario no se transfiere a equities (gross
+  Sharpe ~0.2 y el churn lo destruye). **Próxima ficha**: TSMOM signo-de-retorno
+  (MOP) con rebalanceo mensual (señal y frecuencia distintas, no re-tune).
 - [ ] **P9.4** Polymarket: research de edge disponible, ejecución real fuera de
   alcance hasta diseño de custodia; no ejecutar.
 - [ ] **P9.5** Si se quiere más frecuencia, nuevas ideas (pairs, mean reversion

@@ -26,6 +26,7 @@ class TsmomParams:
     vol_target: float = 0.30
     periods_per_year: float = 365.0
     max_weight: float = 0.5
+    long_short: bool = False
 
 
 class Tsmom:
@@ -48,8 +49,11 @@ class Tsmom:
             votes = 0
             for lookback in params.lookbacks:
                 previous = bars[-lookback - 1 : -1]
-                if close > max(bar.high for bar in previous):
+                high = max(bar.high for bar in previous)
+                if close > high:
                     votes += 1
+                elif params.long_short and close < min(bar.low for bar in previous):
+                    votes -= 1
             if votes == 0:
                 continue
             fraction = votes / len(params.lookbacks)

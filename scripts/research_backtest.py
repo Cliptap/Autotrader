@@ -89,6 +89,7 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 vol_target=args.vol_target,
                 periods_per_year=PERIODS_PER_YEAR[args.interval],
                 max_weight=args.max_weight,
+                long_short=args.long_short,
             ),
         )
     if name in ("tsmom_fng", "tsmom_funding", "tsmom_overlay", "tsmom_overlay_funding"):
@@ -250,6 +251,7 @@ def build_config(args: argparse.Namespace, symbols: list[str]) -> Config:
         max_weight=args.max_weight,
         max_total_weight=args.max_total_weight,
         rebalance_threshold=args.rebalance_threshold,
+        allow_short=args.allow_short,
     )
 
 
@@ -330,6 +332,8 @@ def add_strategy_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--vol-target", type=float, default=0.30, help="TSMOM/CSMOM: volatilidad anual objetivo")
     parser.add_argument("--max-weight", type=float, default=0.5, help="peso máximo por activo")
     parser.add_argument("--max-total-weight", type=float, default=1.0, help="exposición total máxima")
+    parser.add_argument("--allow-short", action="store_true", help="permitir posiciones cortas en el motor")
+    parser.add_argument("--long-short", action="store_true", help="TSMOM long/short (emite señales cortas)")
     parser.add_argument("--top-k", type=int, default=2, help="CSMOM: activos seleccionados")
     parser.add_argument("--fng-file", default=str(ROOT / "data" / "history" / "fng.csv"))
     parser.add_argument("--fng-class", default="Extreme Greed")
