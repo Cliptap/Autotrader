@@ -11,14 +11,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from research.data import load_funding, load_symbols  # noqa: E402
-from research.engine import Config, History, buy_and_hold, run_backtest  # noqa: E402
+from research.engine import Bar, Config, History, buy_and_hold, run_backtest  # noqa: E402
 from research.metrics import (  # noqa: E402
     classify_trend,
     deflated_sharpe,
@@ -66,6 +66,27 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 max_weight=args.max_weight,
             ),
         )
+    if name == "csmom":
+        from research.strategies.csmom import Csmom, CsmomParams
+
+        lookbacks = (
+            tuple(int(item) for item in args.lookbacks.split(","))
+            if args.lookbacks
+            else (20, 40, 80)
+        )
+        vol_window = args.vol_window or 30
+        return Csmom(
+            symbols,
+            CsmomParams(
+                lookbacks=lookbacks,
+                top_k=args.top_k,
+                vol_window=vol_window,
+                vol_target=args.vol_target,
+                periods_per_year=PERIODS_PER_YEAR[args.interval],
+                max_weight=args.max_weight,
+                max_total_weight=args.max_total_weight,
+            ),
+        )
     raise SystemExit(f"estrategia desconocida: {name}")
 
 
@@ -73,6 +94,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Backtest v2 sobre el histórico local.")
     parser.add_argument("--data", default=str(ROOT / "data" / "history"))
     parser.add_argument("--symbols", default="BTCUSDT")
+    parser.add_argument("--start", default=None, help="YYYY-MM-DD (filtra barras)")
+    parser.add_argument("--end", default=None, help="YYYY-MM-DD (filtra barras)")
     parser.add_argument("--interval", choices=("1h", "1d"), default="1h")
     parser.add_argument("--strategy", default="buyhold")
     parser.add_argument("--cash", type=float, default=10_000.0)
@@ -81,13 +104,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--funding", action="store_true", help="aplicar funding de futuros si existe")
     parser.add_argument("--lookbacks", default=None, help="TSMOM: lookbacks separados por coma")
     parser.add_argument("--vol-window", type=int, default=None, help="TSMOM: ventana de volatilidad")
-    parser.add_argument("--vol-target", type=float, default=0.30, help="TSMOM: volatilidad anual objetivo")
-    parser.add_argument("--max-weight", type=float, default=0.5, help="TSMOM: peso máximo por activo")
+    parser.add_argument("--vol-target", type=float, default=0.30, help="TSMOM/CSMOM: volatilidad anual objetivo")
+    parser.add_argument("--max-weight", type=float, default=0.5, help="peso máximo por activo")
+    parser.add_argument("--max-total-weight", type=float, default=1.0, help="exposición total máxima")
+    parser.add_argument("--top-k", type=int, default=2, help="CSMOM: activos seleccionados")
     parser.add_argument("--rebalance-threshold", type=float, default=0.02, help="banda muerta de rebalanceo (fracción del equity)")
     parser.add_argument("--regime-window", type=int, default=200)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--record", action="store_true", help="registrar el trial")
     parser.add_argument("--verdict", default="pending")
+    parser.add_argument("--notes", default="")
     return parser
 
 
@@ -113,11 +139,29 @@ def main(argv: list[str] | None = None) -> int:
             if rates:
                 funding[symbol] = rates
 
+    start_date = date.fromisoformat(args.start) if args.start else None
+    end_date = date.fromisoformat(args.end) if args.end else None
+    if start_date or end_date:
+        filtered: dict[str, list[Bar]] = {}
+        for symbol, bars in series.items():
+            selected = []
+            for bar in bars:
+                day = datetime.fromtimestamp(bar.timestamp / 1000, tz=timezone.utc).date()
+                if start_date and day < start_date:
+                    continue
+                if end_date and day > end_date:
+                    continue
+                selected.append(bar)
+            filtered[symbol] = selected
+        series = filtered
+
     config = Config(
         initial_cash=args.cash,
         fee_rate=args.fee,
         slippage=args.slippage,
         funding=funding,
+        max_weight=args.max_weight,
+        max_total_weight=args.max_total_weight,
         rebalance_threshold=args.rebalance_threshold,
     )
     strategy = build_strategy(args.strategy, symbols, args)
@@ -167,6 +211,8 @@ def main(argv: list[str] | None = None) -> int:
                 "vol_window": args.vol_window,
                 "vol_target": args.vol_target,
                 "max_weight": args.max_weight,
+                "max_total_weight": args.max_total_weight,
+                "top_k": args.top_k if args.strategy == "csmom" else None,
             },
             data={
                 "source": "binance_vision",
@@ -186,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
                 "kurt": kurtosis(returns),
             },
             verdict=args.verdict,
+            notes=args.notes,
         )
 
     if args.json:

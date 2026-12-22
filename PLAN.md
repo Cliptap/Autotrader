@@ -20,6 +20,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - P6.1 evaluado sobre Alpha Bazaar y **rechazado** (neto -7.50% vs SPY -4.40%,
   Sharpe -1.54 vs -0.84, DD 17.33%, DSR 0.156; trial `t-66555d56`).
   Reporte: `research/reports/p6-consensus-alpha-bazaar-2026-12-21.md`.
+- Explored CSMOM 12-asset cross-sectional momentum (pre-registered, trial
+  `t-b0d92745`): **rejected** — net +67.93%, Sharpe 0.85, max DD 18.00%,
+  DSR 0.078 vs TSMOM 4-asset Sharpe 1.03 / DD 7.73% on the same window.
+  Report: `research/reports/csmom-2026-12-22.md`.
 - Fetch horario de social feeds programado en Task Scheduler (`AutotraderSocialFeeds`)
   para acumular snapshots point-in-time del consenso multi-feed.
 - P4.3 forward test en paper corriendo: `state/paper.json` inicializado en
