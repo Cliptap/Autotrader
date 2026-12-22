@@ -104,8 +104,9 @@ def days_of_month(month: str, until: date | None = None) -> list[str]:
     return days
 
 
-def klines_url(symbol: str, interval: str, period: str, kind: str = "monthly") -> str:
-    return f"{VISION}/spot/{kind}/klines/{symbol}/{interval}/{symbol}-{interval}-{period}.zip"
+def klines_url(symbol: str, interval: str, period: str, kind: str = "monthly", market: str = "spot") -> str:
+    base = "futures/um" if market == "perp" else "spot"
+    return f"{VISION}/{base}/{kind}/klines/{symbol}/{interval}/{symbol}-{interval}-{period}.zip"
 
 
 def funding_url(symbol: str, period: str, kind: str = "monthly") -> str:
@@ -344,8 +345,10 @@ def fetch_klines(
     interval: str,
     months: list[str],
     refresh: bool = False,
+    market: str = "spot",
 ) -> int:
-    key = f"klines/spot/{symbol}/{interval}.csv"
+    folder = "futures" if market == "perp" else "spot"
+    key = f"klines/{folder}/{symbol}/{interval}.csv"
     path = out / key
     rows = [] if refresh else read_csv_rows(path)
     if not refresh:
@@ -357,7 +360,7 @@ def fetch_klines(
         if not refresh and manifest.processed(key, month):
             continue
         try:
-            raw = _download_verified(klines_url(symbol, interval, month), refresh)
+            raw = _download_verified(klines_url(symbol, interval, month, market=market), refresh)
         except (FetchError, ValueError) as exc:
             print(f"  aviso {symbol} {interval} {month}: {exc}", file=sys.stderr, flush=True)
             continue
@@ -377,7 +380,7 @@ def fetch_klines(
             if not refresh and manifest.processed(key, day):
                 continue
             try:
-                daily = _download_verified(klines_url(symbol, interval, day, kind="daily"), refresh)
+                daily = _download_verified(klines_url(symbol, interval, day, kind="daily", market=market), refresh)
             except (FetchError, ValueError) as exc:
                 print(f"  aviso {symbol} {interval} {day}: {exc}", file=sys.stderr, flush=True)
                 continue
@@ -393,7 +396,12 @@ def fetch_klines(
         key,
         path,
         rows,
-        {"source": "binance_vision", "symbol": symbol, "interval": interval, "market": "spot"},
+        {
+            "source": "binance_vision",
+            "symbol": symbol,
+            "interval": interval,
+            "market": "futures" if market == "perp" else "spot",
+        },
     )
     return added
 
@@ -456,6 +464,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--start", default="2024-01", help="YYYY-MM")
     parser.add_argument("--end", default=None, help="YYYY-MM (default: mes actual)")
     parser.add_argument("--intervals", default="1h,1d")
+    parser.add_argument("--market", choices=("spot", "perp"), default="spot")
     parser.add_argument("--funding", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--fng", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--refresh", action="store_true")
@@ -481,10 +490,12 @@ def main(argv: list[str] | None = None) -> int:
 
     for symbol in symbols:
         for interval in intervals:
-            added = fetch_klines(out, manifest, symbol, interval, months, refresh=args.refresh)
+            added = fetch_klines(
+                out, manifest, symbol, interval, months, refresh=args.refresh, market=args.market
+            )
             manifest.save()
             print(f"klines {symbol} {interval}: +{added} filas", flush=True)
-        if args.funding:
+        if args.funding and args.market == "spot":
             added = fetch_funding(out, manifest, symbol, months, refresh=args.refresh)
             manifest.save()
             print(f"funding {symbol}: +{added} filas", flush=True)

@@ -138,6 +138,7 @@ Guía completa: [`docs/setup.md`](docs/setup.md).
 ├── risk_controls.py           # circuit breakers: HALT, drawdown, racha de pérdidas
 ├── exchange_rules.py          # normaliza cantidades, ticks y mínimos por exchange
 ├── polymarket.py              # research, edge y payload paper de mercados binarios
+├── carry_venue.py             # PaperVenue de dos patas spot long + perp short con margen
 ├── events.py                  # bus de eventos local (JSONL)
 ├── realtime.py                # relay WebSocket de Binance → bus
 ├── sanitize.py                # redacta credenciales antes de persistir datos
@@ -154,6 +155,8 @@ Guía completa: [`docs/setup.md`](docs/setup.md).
 │   ├── research_sweep.py      # grilla de params + PBO/DSR + reporte
 │   ├── fetch_history.py       # descarga Binance Vision + F&G
 │   ├── fetch_stock_history.py # caché diario Yahoo para acciones
+│   ├── research_funding_carry.py # carry de funding spot+perp: modelo y trial
+│   ├── reconcile_carry.py     # reconciliación de dos patas (spot / perp)
 │   ├── eval_social_consensus.py # P6.1 consenso de agentes con el harness
 │   ├── eval_coliseum_consensus.py # P6.2 event study tape Coliseum
 │   ├── social_feeds.py        # feeds sociales: sources, fetch, show, compare
@@ -225,6 +228,7 @@ Detalle: [`docs/risk-policy.md`](docs/risk-policy.md) y
 | [`docs/retention.md`](docs/retention.md) | Compactación de snapshots sin perder lo necesario |
 | [`docs/multi-exchange.md`](docs/multi-exchange.md) | Normalizar mínimos, steps y fees por exchange |
 | [`docs/polymarket.md`](docs/polymarket.md) | Mercados binarios: discovery, edge y sizing |
+| [`docs/carry.md`](docs/carry.md) | Carry de funding spot+perp, margen y reconciliación de dos patas |
 | [`docs/realtime.md`](docs/realtime.md) | WebSocket de Binance, bus de eventos y consumo |
 | [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-trading-2026-12.md) | Evidencia 2026 sobre trading agéntico y catálogo de estrategias |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Síntomas, causas y arreglos |

@@ -111,6 +111,17 @@ Nunca en automático. Siempre con evidencia del venue.
 | `order_in_flight` | Esperar fill/cancelación y volver a correr `reconcile.py`; no duplicar el plan ni enviar otro cierre |
 | `venue_orders_unavailable` | Revisar credenciales/red del venue; mientras tanto, confirmar órdenes a mano antes de decidir |
 
+## Carry de dos patas (spot long + perp short)
+
+El carry delta-neutral tiene dos libros en el mismo símbolo: spot y perp. Se
+reconcilian con `carry_venue.reconcile_two_leg()` y el CLI
+`python scripts/reconcile_carry.py --spot-file ... --perp-file ...`, que
+compara cantidades base esperadas por pata contra los snapshots de cada venue y
+reporta `spot_missing_at_venue`, `perp_missing_at_venue`, `spot_qty_mismatch`,
+`perp_qty_mismatch`, `spot_extra_at_venue`, `perp_extra_at_venue` y
+`leg_imbalance`/`venue_leg_imbalance`. Detalle del modelo y del paper venue:
+[`docs/carry.md`](carry.md).
+
 ## Cuándo correrlo
 
 | Momento | Por qué |

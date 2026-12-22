@@ -55,6 +55,9 @@ def test_klines_urls():
     assert fh.klines_url("BTCUSDT", "1d", "2026-12-01", kind="daily") == (
         "https://data.binance.vision/data/spot/daily/klines/BTCUSDT/1d/BTCUSDT-1d-2026-12-01.zip"
     )
+    assert fh.klines_url("BTCUSDT", "1d", "2026-11", market="perp") == (
+        "https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2026-11.zip"
+    )
 
 
 def test_funding_url():

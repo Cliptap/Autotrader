@@ -38,9 +38,14 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   Reporte: `research/reports/meanrev-intraday-2026-12-22.md`.
 - Carry de funding delta-neutral (modelo simplificado siempre-invertido):
   **candidato** (`t-b756ec05`) — +35.41% neto, Sharpe 2.66, DD 9.54%, 72.1% de
-  días con funding positivo, tras fees de entrada/salida. Es un techo optimista
-  (sin basis/margen/liquidación); requiere módulo long/short spot+perp y paper
-  antes de usarse. Reporte: `research/reports/funding-carry-2026-12-22.md`.
+  días con funding positivo, tras fees de entrada/salida. Modelo con basis
+  real/perpetuos y margen (`t-9dc52bda`): +434.62%, Sharpe 3.95, funding
+  $43,712, pero **rechazado** por DD 22.85% y 355 días de margin call (margen
+  mínimo 0.119 vs inicial 0.20). Módulo `carry_venue.py` + reconciliación de
+  dos patas `scripts/reconcile_carry.py` implementados; próxima ficha:
+  rebalanceo/cap de notional. Reportes:
+  `research/reports/funding-carry-2026-12-22.md` y
+  `funding-carry-basis-2026-12-22.md`.
 - Research planning asistido por OpenCode: `scripts/social_digest.py` +
   comando `/research-planning` vía `agent_run.py` (candidatos a
   `research/hypotheses/candidates/`, sin órdenes).
