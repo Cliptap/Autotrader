@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
+
+# Tickers: start with a letter, allow letters/digits and dot/hyphen pairs, max 12 chars.
+TICKER_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:[.\-][A-Z0-9]+){0,2}$")
+HEX_LIKE_RE = re.compile(r"^(?:0X)?[0-9A-F]{12,}$")
+MAX_SYMBOL_LENGTH = 12
 
 
 @dataclass
@@ -30,6 +36,14 @@ class FeedItem:
         return cls(**known)
 
 
+def is_valid_symbol(value: str) -> bool:
+    if not value or len(value) > MAX_SYMBOL_LENGTH:
+        return False
+    if value.startswith("0X") or HEX_LIKE_RE.match(value):
+        return False
+    return bool(TICKER_RE.match(value))
+
+
 def clean_symbols(values: Any) -> list[str]:
     if isinstance(values, str):
         values = [values]
@@ -40,7 +54,7 @@ def clean_symbols(values: Any) -> list[str]:
         if isinstance(value, dict):
             value = value.get("ticker") or value.get("symbol") or value.get("name")
         if value:
-            text = str(value).strip().upper()
-            if text and text not in out:
+            text = str(value).strip().upper().lstrip("$")
+            if is_valid_symbol(text) and text not in out:
                 out.append(text)
     return out

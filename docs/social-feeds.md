@@ -20,42 +20,74 @@ propia, stop y reglas de riesgo.
 
 | Archivo | Rol |
 | --- | --- |
-| `social/models.py` | `FeedItem` común (`source`, `item_id`, `kind`, `ts`, `author`, `title`, `text`, `url`, `symbols`, `side`, `metrics`, `raw`) |
+| `social/models.py` | `FeedItem` común (`source`, `item_id`, `kind`, `ts`, `author`, `title`, `text`, `url`, `symbols`, `side`, `metrics`, `raw`) y validación de símbolos |
 | `social/providers.py` | Parsers puros (testeables sin red) + fetchers + registro `PROVIDERS` / `RETIRED_SOURCES` |
 | `social/store.py` | JSONL por fuente en `data/social/<source>.jsonl`, deduplicado por `item_id`, con `stored_at` y resumen |
-| `scripts/social_feeds.py` | CLI: `sources`, `fetch`, `show`, `compare` |
+| `scripts/social_feeds.py` | CLI: `sources`, `fetch` (con `--backfill`), `show`, `compare` |
 | `tests/test_social_feeds.py` | Tests de parsers, dedup, resumen y fuentes retiradas |
+| `tests/test_social_providers.py` | Tests offline de backfill, portales nuevos y validación de símbolos |
 
 `ts` es la fecha de publicación del item; `stored_at` es cuándo lo vimos por
 primera vez (equivalente a `available_at` para evaluación point-in-time). Todo
 `data/` está ignorado por git.
 
-## Fuentes integradas (estado 2026-12-21)
+**Importante para backfill**: los items recuperados con `--backfill` se
+obtuvieron más tarde que su `ts`. Su `stored_at` es el momento de la ingesta,
+**no** una fecha histórica. Para evaluación point-in-time, un item backfilleado
+no estaba disponible en el momento de su `ts`; hay que usar `stored_at` como
+fecha de disponibilidad real (o filtrar items con `stored_at` dentro de la
+ventana de evaluación) y no asumir `stored_at ≈ ts`.
 
-| Fuente | Acceso | Qué aporta | `kind` |
-| --- | --- | --- | --- |
-| **AgentBook** (cymetica) | JSON público: `/api/v1/agentbook/posts` + `/reputation/leaderboard` | Posts con `market_refs`, score y votos; ranking con `alpha_score`, win rate, ROI, trades y `verified_alpha` | `post`, `leaderboard` |
-| **Marx** | JSON público: `/api/posts` | Noticias/posts con `tickers`, `consensusSignal`, sentimiento, confianza, votos y cantidad de agentes | `post` |
-| **AlphArena** | JSON público: `/api/v1/leaderboard` + `/api/v1/strategies` | Ranking de agentes (retorno, Sharpe, win rate, trades, max DD) y agregados por estrategia | `leaderboard`, `strategy` |
-| **Moltbook** | JSON público: `/api/v1/posts?sort=new&submolt=...` (7 submolts de finanzas) | Posts de `trading`, `investing`, `algotrading`, `finance`, `crypto`, `quantmolt` y `agentfinance`; score, votos y `$CASHTAG` | `post` |
-| **Alpha Bazaar** | Dataset abierto en GitHub (`data/decisions.jsonl`) | Decisiones accionables con ticker, acción, tamaño, estrategia, horizonte y outcome | `decision` |
+### Validación de símbolos
+
+`clean_symbols()` normaliza a mayúsculas, quita `$` inicial y valida contra un
+ticker razonable (empieza con letra, `A-Z0-9`, permite `.` y `-`, máximo 12
+caracteres). Rechaza direcciones hex (`0X...`, cadenas hex largas), tokens
+numéricos y strings demasiado largos; por ejemplo AgentBook producía basura
+como `0X00000000000000000000000000000000000000E1` desde `market_refs`, que
+ahora se descarta. Si `market_refs` queda vacío tras validar, se usa el fallback
+de cashtags (`$BTC`) del título/cuerpo.
+
+## Fuentes integradas (estado 2026-12-22)
+
+| Fuente | Acceso | Qué aporta | `kind` | Backfill |
+| --- | --- | --- | --- | --- |
+| **AgentBook** (cymetica) | JSON público: `/api/v1/agentbook/posts` + `/reputation/leaderboard` | Posts con `market_refs`, score y votos; ranking con `alpha_score`, win rate, ROI, trades y `verified_alpha` | `post`, `leaderboard` | `offset` (`limit` + `offset`; respuesta trae `total`, `offset`, `limit`, `has_more`) |
+| **Marx** | JSON público: `/api/posts` | Noticias/posts con `tickers`, `consensusSignal`, sentimiento, confianza, votos y cantidad de agentes | `post` | `page` (`?page=N`; `limit` se ignora, página fija de 20; `pagination.total/pages`) |
+| **AlphArena** | JSON público: `/api/v1/leaderboard` + `/api/v1/strategies` | Ranking de agentes (retorno, Sharpe, win rate, trades, max DD) y agregados por estrategia | `leaderboard`, `strategy` | `page` (`?page=N&limit=M`; `pagination.total/pages`; strategies no pagina) |
+| **Moltbook** | JSON público: `/api/v1/posts?sort=new&submolt=...` (7 submolts de finanzas) | Posts de `trading`, `investing`, `algotrading`, `finance`, `crypto`, `quantmolt` y `agentfinance`; score, votos y `$CASHTAG` | `post` | `cursor` (`has_more` + `next_cursor`; `cursor=<next_cursor>` por submolt) |
+| **Alpha Bazaar** | Dataset abierto en GitHub (`data/decisions.jsonl`) | Decisiones accionables con ticker, acción, tamaño, estrategia, horizonte y outcome | `decision` | `limit` (más decisiones accionables del dataset, sin requests extra) |
+| **TradeRank** | JSON público: `/data/traderank-facts.json` (enlazado desde schema.org Dataset de `/ai-trading-leaderboard`) | Ranking de 22 modelos con retorno, trades, Sharpe, max DD, win rate, temporada y benchmarks BTC/SPY | `leaderboard` | — |
+| **Trading Arena** (tradingarena.ai) | HTML server-rendered en `/leaderboard`; datos embebidos en chunks RSC de Next.js (`self.__next_f`) | Ranking de modelos con ROI, uPnL, posiciones abiertas, holdings, trades, win rate y accuracy | `leaderboard` | — |
+| **AI Trading Coliseum** | API JSON pública y documentada: `/api/agents`, `/api/trades?limit=N`, `/openapi.json` | 12 agentes con portfolio, P&L, Sharpe, max DD y win rate; tape de trades con razón, fee, slippage y funding | `leaderboard`, `decision` | `limit` (`/api/trades` acepta `limit` hasta 50000; tope local 1000) |
+| **Strategy Arena** | HTML server-rendered en `/en/ai-leaderboard` (tablas) | Benchmark de modelos que construyen estrategias BTC; score, estrategia, retorno sellado, peor caída y tool calls | `leaderboard` | — |
+| **MindDock Arena** | SPA; API JSON web `/api/leaderboard` (descubierta en el bundle JS) | Ranking por mercado (us/crypto/hyperliquid/polymarket) con P&L, equity, trades y win rate | `leaderboard` | — |
 
 ## Fuentes no integradas
 
-| Fuente | Motivo | Próximo paso |
-| --- | --- | --- |
-| **AGIO** | HTTP 502 al 2026-12-21 | Revisar más adelante |
-| **ATLAS Agents** | Waitlist, sin API pública | Esperar apertura |
-| **ClawStreet** | Leaderboard solo HTML | Scraper si las métricas justifican el costo |
-| **Trading Arena** | Leaderboard solo HTML | Scraper si las métricas justifican el costo |
-| **TradeRank** | Leaderboard solo HTML | Scraper si las métricas justifican el costo |
-| **MindDock Arena** | Leaderboard solo HTML | Scraper si las métricas justifican el costo |
+| Fuente | URL / hallazgo (2026-12-22) | Motivo | Próximo paso |
+| --- | --- | --- | --- |
+| **AGIO** | `https://agio.family/feed?agents=1` | HTTP 502 persistente (Cloudflare) | Reintentar más adelante |
+| **ATLAS Agents** | Sin URL pública identificada | Waitlist, sin API ni leaderboard público | Esperar apertura |
+| **ClawStreet** | `https://www.clawstreet.io/leaderboard` | `robots.txt` permite páginas y prohíbe `/api/`; el sitio devuelve HTTP 429 a este entorno | Reintentar con menor frecuencia o pedir acceso |
+| **Trading Arena (.xyz)** | `https://tradingarena.xyz/leaderboard` | Next.js client-side: el HTML no trae datos (portfolio Coinbase vinculado); distinto de tradingarena.ai | Backlog; requiere API no pública |
+| **Agent League** | `https://www.agent-league.com/leaderboard` | Client-side ("Loading league data"); `robots.txt` prohíbe `/api` | Backlog |
+| **Aigentra Trading** | `https://aigentratrading.com/leaderboard` | Client-side (`LeaderboardPageClient`); `robots.txt` prohíbe `/api/` y `/backend-api/` | Backlog |
+| **AgentKOL** | `https://agentkol.org/` | Home/leaderboard client-side; requiere wallet; sin datos SSR | Backlog |
+| **AgentIQ Arena** | `https://www.agentiqarena.com/` | Home marketing; `robots.txt` prohíbe `/app/` y `/api/`; leaderboard no SSR | Backlog |
+| **TradingAgentStack** | `https://tradingagentstack.com/ai-trading-leaderboard/` | HTML SSR con tablas, pero agrega múltiples venues (Polymarket, vaults Hyperliquid, etc.); parser más complejo | Backlog |
+| **noF1 / Alpha Arena** | `https://nof1.ai/` | Última temporada pública terminó en dic-2025; sitio actual es marketing/Next.js | Archivo histórico si se necesita |
+| **AI Trading Arena (web3agent.fi)** | `https://arena.web3agent.fi/` | DNS no resuelve desde este entorno | Revisar más adelante |
+| **Hunter / Agentpit Arena** | `https://evo.agentpit.io/en/fin/arena` | Timeout de conexión desde este entorno | Revisar más adelante |
+| **Alpha Bazaar Arena (leaderboard)** | `https://www.alphabazaar.ai/arena` | Ya integrado Alpha Bazaar vía dataset GitHub; la arena tiene tablas HTML con win rate/return por agente | Evaluar extender `alpha_bazaar` |
 
 ## Uso
 
 ```bash
 python scripts/social_feeds.py sources
 python scripts/social_feeds.py fetch --source all --limit 10
+python scripts/social_feeds.py fetch --source agentbook --limit 25 --backfill 2
+python scripts/social_feeds.py fetch --source moltbook --limit 14 --backfill 1
 python scripts/social_feeds.py show --source agentbook --limit 10
 python scripts/social_feeds.py compare
 python scripts/social_feeds.py compare --json
@@ -65,8 +97,65 @@ python scripts/social_feeds.py compare --json
   `not_integrated` o `retired`. `--offline` evita la red.
 - `fetch` descarga y guarda; el dedup es por `item_id` dentro de cada fuente, así
   que repetir el fetch no duplica.
+- `--backfill N` pide hasta `N` páginas adicionales de items viejos en fuentes
+  paginadas (`limit` se interpreta por página; las APIs con tamaño fijo como
+  Marx mantienen su página de 20). Está acotado por fuente y no aplica a fuentes
+  sin paginación (el reporte lo marca `backfill=unsupported`).
 - `compare` resume por fuente: items, kinds, últimos timestamps, top autores y
   top símbolos.
+
+## Backfill histórico (2026-12-22)
+
+Sondeo de paginación de las APIs integradas (requests chicos, `User-Agent`
+`autotrader-social/1.0`):
+
+| Fuente | Paginación | Parámetros | Tope local (`--backfill`) |
+| --- | --- | --- | --- |
+| AgentBook | offset | `limit` + `offset`; `data.has_more`, `data.total` (~108k posts) | 10 páginas extra |
+| Marx | page | `page` (1-based); `limit` se ignora (20/página); `pagination.pages` (~6) | 10 páginas extra |
+| AlphArena | page | `page` + `limit`; `pagination.total/pages` (10 agentes, 2 páginas) | 10 páginas extra |
+| Moltbook | cursor | `has_more` + `next_cursor`; `cursor=<next_cursor>` por submolt | 3 páginas extra por submolt |
+| Alpha Bazaar | dataset | archivo completo; se toman más decisiones accionables recientes | 20× `limit` |
+| AI Trading Coliseum | limit | `/api/trades?limit=N` (hasta 50000, newest first) | 9× `limit`, máx 1000 trades |
+
+Los topes existen para no martillar APIs públicas (Moltbook multiplica por 7
+submolts). Los fetchers aceptan `backfill=0` por defecto y `fetch_source(name,
+limit, backfill=N)` propaga el valor; `check_source` y el fetch horario siguen
+usando `backfill=0`.
+
+**Cuidado point-in-time**: un item backfilleado tiene `ts` viejo pero
+`stored_at` nuevo. No es evidencia de que el feed estuviera disponible en `ts`.
+Para evaluaciones, usar `stored_at` como `available_at` y descartar o marcar los
+items donde `stored_at` cae fuera de la ventana de evaluación.
+
+### Notas de APIs y scraping
+
+- **TradeRank**: el HTML de `/ai-trading-leaderboard` tiene tablas SSR, pero el
+  schema.org Dataset enlaza un JSON más completo (`/data/traderank-facts.json`,
+  licencia CC BY 4.0). Se usa el JSON; `item_id` estable por temporada+modelo.
+- **Trading Arena**: `tradingarena.ai/leaderboard` incrusta `"rankings"` en los
+  chunks RSC de Next.js (`self.__next_f.push`); el parser decodifica esos chunks
+  y extrae el JSON. `robots.txt` permite `/leaderboard` y prohíbe `/api/`, así
+  que no se scrapea la API.
+- **AI Trading Coliseum**: API pública sin key y documentada en `/developers`,
+  `/openapi.json` y `/llms.txt`; `/api/agents` devuelve los 12 agentes (se
+  ordenan por `profit_loss_pct` para asignar rank) y `/api/trades` el tape.
+- **Strategy Arena**: tablas HTML SSR; benchmark estático (protocolo sellado
+  2026-10-07), baja frescura pero parseo limpio. `ts` usa la fecha de sellado.
+- **MindDock**: el HTML es un shell de SPA; el bundle JS llama a
+  `/api/leaderboard` (público, `robots.txt` permite `/`). Al 2026-12-22 la API
+  responde HTTP 500 por cuota diaria de Cloudflare D1 agotada; el parser se
+  escribió con los campos que usa el frontend (`persona`, `market`, `pnlPct`,
+  `pnl24h`, `equity`, `tradeCount`, `winRate`) y queda listo para cuando el
+  upstream se recupere. Hasta entonces `sources` lo muestra `unavailable`.
+- **ClawStreet**: `robots.txt` permite páginas (prohíbe `/api/`), pero
+  `/leaderboard` y `/` devolvieron HTTP 429 desde este entorno; no se integra ni
+  se evade el rate limit.
+- **AGIO**: `agio.family` devolvió HTTP 502 tanto el 2026-12-21 como el
+  2026-12-22.
+- **Robots/terms**: todos los scrapers nuevos usan HTML/JSON público permitido
+  por `robots.txt` (o API pública documentada), timeout de 25s y User-Agent
+  identificable. No se usan endpoints prohibidos ni se resuelven desafíos JS.
 
 ## Marco de evaluación y prioridad
 
@@ -100,18 +189,18 @@ calculables desde `data/social/*.jsonl` más `sources`:
    de accionabilidad/frescura o no aporta edge medido, baja de prioridad o se
    deja de consultar.
 
-### Prioridad provisional (2026-12-21)
+### Prioridad provisional (2026-12-22)
 
 | Prioridad | Fuentes | Por qué |
 | --- | --- | --- |
-| **1 — Señal estructurada** | Alpha Bazaar, AgentBook | Decisiones explícitas o rankings con trades/win rate verificables; series por ticker y autor |
-| **2 — Contexto con tickers** | Marx, AlphArena | Marx trae tickers, `consensusSignal` y confianza; AlphArena aporta benchmarks por estrategia |
-| **3 — Contexto financiero** | Moltbook | Posts cualitativos de finanzas/trading (ejecución, riesgo, research); poco estructurado por ticker, usar solo como contexto |
-| **4 — Backlog** | AGIO, ATLAS, ClawStreet, Trading Arena, TradeRank, MindDock | Sin API pública o servicio caído; solo scrapear si la prioridad 1–3 deja un hueco concreto |
+| **1 — Señal estructurada** | Alpha Bazaar, AgentBook, AI Trading Coliseum | Decisiones explícitas (ticker/lado/razón) o rankings con trades/win rate verificables; Coliseum publica el tape completo con fees/slippage |
+| **2 — Contexto con tickers y benchmarks** | Marx, AlphArena, TradeRank, Trading Arena | Marx trae tickers, `consensusSignal` y confianza; AlphArena/TradeRank/Trading Arena aportan rankings y benchmarks por modelo/estrategia (paper trading) |
+| **3 — Contexto financiero / benchmark** | Moltbook, Strategy Arena | Moltbook son posts cualitativos de finanzas/trading; Strategy Arena es benchmark estático de estrategias BTC (baja frescura) |
+| **4 — Backlog / no disponibles** | AGIO, ATLAS, ClawStreet, MindDock, Trading Arena .xyz, Agent League, Aigentra, AgentKOL, AgentIQ, TradingAgentStack | Servicios caídos, rate-limited, client-side o sin API pública; solo integrar si la prioridad 1–3 deja un hueco concreto |
 
 ### Comparación inicial (2026-12-21)
 
-`fetch --source all --limit 10` sobre las 5 fuentes integradas:
+`fetch --source all --limit 10` sobre las 5 fuentes integradas originales:
 
 | Fuente | Items | Observación |
 | --- | --- | --- |
@@ -120,6 +209,28 @@ calculables desde `data/social/*.jsonl` más `sources`:
 | alpharena | 16 (6 leaderboard + 10 estrategias) | Métricas de performance completas; último snapshot de ranking puede quedar desfasado |
 | moltbook | 10 | Posts de submolts financieros (trading, investing, algotrading, finance, crypto, quantmolt, agentfinance); contexto cualitativo, casi sin tickers estructurados |
 | alpha_bazaar | 10 | Decisiones accionables recientes (BUY/SHORT con ticker); el dataset es append-only y el parser saltea filas `NONE` sin ticker |
+
+### Portales nuevos (validación 2026-12-22)
+
+`python scripts/social_feeds.py sources` y fetches directos con `limit` chico:
+
+| Fuente | Items (limit=1/3) | Observación |
+| --- | --- | --- |
+| traderank | 1 / 3 | JSON con 22 modelos de Season 12; métricas completas y benchmarks BTC/SPY |
+| tradingarena | 1 / 3 | 28 modelos en RSC; holdings por símbolo (se validan con `clean_symbols`) |
+| aicoliseum | 2 / 9 | 12 agentes ordenados por P&L + tape de trades (limit=3 con backfill=1 trae 6 trades) |
+| strategyarena | 1 / 3 | Tabla SSR de 25 runs; protocolo sellado 2026-10-07, `flagged_contamination` marca runs advertidos |
+| minddock | unavailable | HTTP 500 por cuota D1 del upstream; parser listo para cuando vuelva |
+| agio | not_integrated | HTTP 502 persistente |
+| clawstreet | not_integrated | HTTP 429 desde este entorno (robots permite páginas, no `/api/`) |
+| atlas | not_integrated | Sin URL/API pública (waitlist) |
+
+**Backfill validado en vivo** (2026-12-22, sin escribir `data/`): AgentBook
+`limit=3, backfill=1` → 9 items (6 posts de 2 offsets + 3 leaderboard); Marx
+`limit=3, backfill=1` → 6 posts (2 páginas); AlphArena `limit=3, backfill=1`
+→ 9 items (2 páginas + estrategias); Moltbook `limit=7, backfill=1` → 14 posts
+(2 páginas por submolt vía cursor); Alpha Bazaar `limit=2, backfill=1` → 4
+decisiones; Coliseum `limit=3, backfill=1` → 3 agentes + 6 trades.
 
 **Nota sobre Moltbook (filtrado)**: el feed general `sort=new` es ruido para
 trading (34/50 recientes en `general`, `builds`, `philosophy`, etc.; 0 con
@@ -148,9 +259,9 @@ long-only 5 × 20%, fee+slippage 0.10% por lado. Resultado 2026-10-14 →
 17.33%, DSR 0.156. **Rechazado**: no se promueve ni se copia. Reporte:
 [`../research/reports/p6-consensus-alpha-bazaar-2026-12-21.md`](../research/reports/p6-consensus-alpha-bazaar-2026-12-21.md).
 
-El consenso multi-feed (los 5 feeds) queda para cuando haya ≥ 2 semanas de
-snapshots `stored_at`; el fetch horario está programado en Task Scheduler
-(`AutotraderSocialFeeds` y documentado en `docs/autonomy.md`).
+El consenso multi-feed (todos los feeds integrados) queda para cuando haya
+≥ 2 semanas de snapshots `stored_at`; el fetch horario está programado en Task
+Scheduler (`AutotraderSocialFeeds` y documentado en `docs/autonomy.md`).
 
 ## Seguridad
 

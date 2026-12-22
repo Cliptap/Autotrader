@@ -4,6 +4,7 @@
 Usage:
     python scripts/social_feeds.py sources
     python scripts/social_feeds.py fetch --source all --limit 25
+    python scripts/social_feeds.py fetch --source agentbook --limit 25 --backfill 2
     python scripts/social_feeds.py show --source agentbook --limit 5
     python scripts/social_feeds.py compare
 """
@@ -26,13 +27,13 @@ def cmd_sources(args: argparse.Namespace) -> int:
     rows = []
     for name, meta in providers.PROVIDERS.items():
         if meta["fetch"] is None:
-            rows.append({"source": name, "label": meta["label"], "access": meta["access"], "status": "not_integrated", "note": meta.get("note", "")})
+            rows.append({"source": name, "label": meta["label"], "access": meta["access"], "status": "not_integrated", "note": meta.get("note", ""), "backfill": meta.get("backfill")})
             continue
         if args.offline:
-            rows.append({"source": name, "label": meta["label"], "access": meta["access"], "status": "skipped", "note": "offline"})
+            rows.append({"source": name, "label": meta["label"], "access": meta["access"], "status": "skipped", "note": "offline", "backfill": meta.get("backfill")})
             continue
         result = providers.check_source(name, limit=1)
-        result.update(label=meta["label"], access=meta["access"])
+        result.update(label=meta["label"], access=meta["access"], backfill=meta.get("backfill"))
         rows.append(result)
     for name, note in providers.RETIRED_SOURCES.items():
         rows.append({"source": name, "label": name, "access": "—", "status": "retired", "note": note})
@@ -59,12 +60,15 @@ def cmd_fetch(args: argparse.Namespace) -> int:
             report.append({"source": name, "status": "skipped", "note": meta.get("note", "")})
             continue
         try:
-            items = providers.fetch_source(name, args.limit)
+            items = providers.fetch_source(name, args.limit, backfill=args.backfill)
         except providers.ProviderError as exc:
             report.append({"source": name, "status": "error", "error": str(exc)})
             continue
         added = store.store_items(items)
-        report.append({"source": name, "status": "ok", "fetched": len(items), "added": added.get(name, 0)})
+        entry = {"source": name, "status": "ok", "fetched": len(items), "added": added.get(name, 0)}
+        if args.backfill:
+            entry["backfill"] = args.backfill if meta.get("backfill") else "unsupported"
+        report.append(entry)
     if args.json:
         print(json.dumps(report, indent=2))
     else:
@@ -114,6 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     fetch = sub.add_parser("fetch", help="descargar y almacenar items")
     fetch.add_argument("--source", default="all", help="all o nombre de fuente")
     fetch.add_argument("--limit", type=int, default=25)
+    fetch.add_argument("--backfill", type=int, default=0, help="páginas adicionales de historial (solo fuentes paginadas; tope por fuente)")
     fetch.add_argument("--json", action="store_true")
     fetch.set_defaults(func=cmd_fetch)
 
