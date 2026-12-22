@@ -87,7 +87,7 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 max_weight=args.max_weight,
             ),
         )
-    if name in ("tsmom_fng", "tsmom_funding", "tsmom_overlay"):
+    if name in ("tsmom_fng", "tsmom_funding", "tsmom_overlay", "tsmom_overlay_funding"):
         from research.strategies.tsmom import TsmomParams
 
         lookbacks = parse_lookbacks(
@@ -126,6 +126,31 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 base_params=base_params,
                 funding_by_symbol=funding_by_symbol,
                 params=TsmomFundingParams(
+                    threshold=args.funding_threshold,
+                    exposure_multiplier=args.funding_multiplier,
+                ),
+            )
+        if name == "tsmom_overlay_funding":
+            from research.strategies.tsmom_combined import TsmomOverlayFunding
+            from research.strategies.tsmom_filters import TsmomFundingParams
+            from research.strategies.tsmom_overlay import TsmomOverlayParams
+
+            funding_by_symbol = {
+                symbol: load_funding(Path(args.data) / "funding" / f"{symbol}.csv")
+                for symbol in symbols
+            }
+            return TsmomOverlayFunding(
+                symbols,
+                overlay_params=TsmomOverlayParams(
+                    lookbacks=lookbacks,
+                    vol_window=vol_window,
+                    target_vol=args.vol_target,
+                    periods_per_year=PERIODS_PER_YEAR[args.interval],
+                    max_weight=args.max_weight,
+                    max_total_weight=args.max_total_weight,
+                ),
+                funding_by_symbol=funding_by_symbol,
+                funding_params=TsmomFundingParams(
                     threshold=args.funding_threshold,
                     exposure_multiplier=args.funding_multiplier,
                 ),
@@ -469,8 +494,12 @@ def main(argv: list[str] | None = None) -> int:
                 "top_k": args.top_k if args.strategy == "csmom" else None,
                 "fng_class": args.fng_class if args.strategy == "tsmom_fng" else None,
                 "fng_multiplier": args.fng_multiplier if args.strategy == "tsmom_fng" else None,
-                "funding_threshold": args.funding_threshold if args.strategy == "tsmom_funding" else None,
-                "funding_multiplier": args.funding_multiplier if args.strategy == "tsmom_funding" else None,
+                "funding_threshold": args.funding_threshold
+                if args.strategy in ("tsmom_funding", "tsmom_overlay_funding")
+                else None,
+                "funding_multiplier": args.funding_multiplier
+                if args.strategy in ("tsmom_funding", "tsmom_overlay_funding")
+                else None,
             },
             data={
                 "source": "binance_vision",

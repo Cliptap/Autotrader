@@ -25,6 +25,8 @@ import json
 import os
 import sys
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,8 +36,16 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from env import env, load_env  # noqa: E402
+from research.data import load_funding  # noqa: E402
 from research.engine import Bar, HistoryView, align_bars  # noqa: E402
 from research.strategies.tsmom import Tsmom, TsmomParams  # noqa: E402
+from research.strategies.tsmom_combined import TsmomOverlayFunding  # noqa: E402
+from research.strategies.tsmom_filters import (  # noqa: E402
+    TsmomFngParams,
+    TsmomFundingFilter,
+    TsmomFundingParams,
+)
+from research.strategies.tsmom_overlay import TsmomOverlayParams, TsmomPortfolioOverlay  # noqa: E402
 from risk_controls import entry_gates  # noqa: E402
 
 STATE_DIR = ROOT / "state"
@@ -43,6 +53,9 @@ PAPER_FILE = STATE_DIR / "paper.json"
 JOURNAL_FILE = STATE_DIR / "trades.csv"
 HALT_FILE = STATE_DIR / "HALT"
 LOG_FILE = STATE_DIR / "trader_log.jsonl"
+PAPER_STRATEGIES = ("tsmom", "overlay", "funding", "combined")
+FUNDING_DIR = ROOT / "data" / "history" / "funding"
+FUNDING_API = "https://fapi.binance.com/fapi/v1/fundingRate"
 
 JOURNAL_HEADER = [
     "id", "opened_at", "closed_at", "symbol", "market", "side", "qty",
@@ -62,12 +75,16 @@ def iso(moment: datetime | None = None) -> str:
 # ─── CONFIG ───────────────────────────────────────────
 @dataclass
 class TraderConfig:
+    strategy: str = "tsmom"
     symbols: list[str] = field(default_factory=lambda: ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"])
     interval: str = "1d"
     lookbacks: tuple[int, ...] = (20, 40, 80)
     vol_window: int = 30
     vol_target: float = 0.10
     max_weight: float = 0.5
+    max_total_weight: float = 1.0
+    funding_threshold: float = 0.0003
+    funding_multiplier: float = 0.5
     fee_rate: float = 0.001
     slippage: float = 0.0005
     stop_pct: float = 8.0
@@ -85,9 +102,31 @@ class Paths:
     journal: Path = JOURNAL_FILE
     halt: Path = HALT_FILE
     log: Path = LOG_FILE
+    paper_filename: str = "paper.json"
 
     def paper_file(self) -> Path:
-        return self.state_dir / "paper.json"
+        return self.state_dir / self.paper_filename
+
+
+def paths_for(strategy: str = "tsmom", state_dir: Path | None = None) -> Paths:
+    """State/journal/log paths per paper strategy; baseline keeps canonical files."""
+    directory = Path(state_dir or STATE_DIR)
+    name = strategy if strategy in PAPER_STRATEGIES else "tsmom"
+    if name == "tsmom":
+        return Paths(
+            state_dir=directory,
+            journal=directory / "trades.csv",
+            halt=directory / "HALT",
+            log=directory / "trader_log.jsonl",
+            paper_filename="paper.json",
+        )
+    return Paths(
+        state_dir=directory,
+        journal=directory / f"trades_{name}.csv",
+        halt=directory / "HALT",
+        log=directory / f"trader_log_{name}.jsonl",
+        paper_filename=f"paper_{name}.json",
+    )
 
 
 # ─── PAPER VENUE ──────────────────────────────────────
@@ -289,7 +328,15 @@ def _log(path: Path, action: str, now: datetime | None = None, **fields) -> None
         handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def _append_journal(path: Path, position: dict, trade: dict, symbol: str, market: str = "crypto", now: datetime | None = None) -> None:
+def _append_journal(
+    path: Path,
+    position: dict,
+    trade: dict,
+    symbol: str,
+    market: str = "crypto",
+    now: datetime | None = None,
+    thesis: str = "tsmom",
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     exists = path.is_file()
     row = {
@@ -306,7 +353,7 @@ def _append_journal(path: Path, position: dict, trade: dict, symbol: str, market
         "stop": position.get("stop", ""),
         "target": position.get("target", ""),
         "risk_pct": "",
-        "thesis": "tsmom",
+        "thesis": thesis,
         "notes": trade.get("reason", ""),
     }
     with path.open("a", encoding="utf-8", newline="") as handle:
@@ -332,17 +379,88 @@ def notify(title: str, message: str) -> None:
         pass
 
 
-def build_strategy(config: TraderConfig) -> Tsmom:
-    return Tsmom(
-        config.symbols,
-        TsmomParams(
-            lookbacks=config.lookbacks,
-            vol_window=config.vol_window,
-            vol_target=config.vol_target,
-            periods_per_year=365.0 if config.interval == "1d" else 8760.0,
-            max_weight=config.max_weight,
-        ),
+def _fetch_live_funding(symbol: str, start_ms: int, end_ms: int) -> dict[int, float]:
+    """Fetch recent perpetual funding rates from Binance public REST (no keys)."""
+    native = symbol.replace("/", "").upper()
+    url = f"{FUNDING_API}?symbol={native}&startTime={start_ms}&endTime={end_ms}&limit=100"
+    request = urllib.request.Request(url, headers={"User-Agent": "autotrader-trader/1.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+            rows = json.loads(response.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return {}
+    if not isinstance(rows, list):
+        return {}
+    rates: dict[int, float] = {}
+    for row in rows:
+        try:
+            rates[int(row["fundingTime"])] = float(row["fundingRate"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return rates
+
+
+def load_funding_history(symbols: list[str], directory: Path | None = None, fetch_live: bool = True) -> dict[str, dict[int, float]]:
+    """Merge local funding CSVs with recent Binance funding events for live filters."""
+    folder = Path(directory or FUNDING_DIR)
+    now_ms = int(time.time() * 1000)
+    out: dict[str, dict[int, float]] = {}
+    for symbol in symbols:
+        path = folder / f"{symbol.replace('/', '').upper()}.csv"
+        rates = load_funding(path) if path.is_file() else {}
+        if fetch_live:
+            rates = {**rates, **_fetch_live_funding(symbol, now_ms - 3 * 86_400_000, now_ms)}
+        out[symbol] = rates
+    return out
+
+
+def _base_tsmom_params(config: TraderConfig) -> TsmomParams:
+    return TsmomParams(
+        lookbacks=config.lookbacks,
+        vol_window=config.vol_window,
+        vol_target=config.vol_target,
+        periods_per_year=365.0 if config.interval == "1d" else 8760.0,
+        max_weight=config.max_weight,
     )
+
+
+def _overlay_params(config: TraderConfig) -> TsmomOverlayParams:
+    return TsmomOverlayParams(
+        lookbacks=config.lookbacks,
+        vol_window=config.vol_window,
+        target_vol=config.vol_target,
+        periods_per_year=365.0 if config.interval == "1d" else 8760.0,
+        max_weight=config.max_weight,
+        max_total_weight=config.max_total_weight,
+    )
+
+
+def build_strategy(config: TraderConfig):
+    base_params = _base_tsmom_params(config)
+    if config.strategy == "tsmom":
+        return Tsmom(config.symbols, base_params)
+    if config.strategy == "overlay":
+        return TsmomPortfolioOverlay(config.symbols, _overlay_params(config))
+    funding_by_symbol = load_funding_history(config.symbols)
+    funding_params = TsmomFundingParams(
+        threshold=config.funding_threshold,
+        exposure_multiplier=config.funding_multiplier,
+    )
+    if config.strategy == "funding":
+        return TsmomFundingFilter(
+            config.symbols,
+            base_params=base_params,
+            funding_by_symbol=funding_by_symbol,
+            params=funding_params,
+        )
+    if config.strategy == "combined":
+        return TsmomOverlayFunding(
+            config.symbols,
+            overlay_params=_overlay_params(config),
+            funding_by_symbol=funding_by_symbol,
+            funding_params=funding_params,
+        )
+    raise SystemExit(f"estrategia desconocida: {config.strategy}")
 
 
 def run_cycle(
@@ -389,7 +507,7 @@ def run_cycle(
             continue
         trade = venue.sell(symbol, float(position["qty"]), price, reason=reason)
         if trade:
-            _append_journal(paths.journal, position, trade, symbol, now=now)
+            _append_journal(paths.journal, position, trade, symbol, now=now, thesis=config.strategy)
             _log(paths.log, "close", now=now, symbol=symbol, reason=reason, price=price, qty=trade["qty"], pnl=round(trade["pnl"], 2))
             actions.append({"type": "sell", "symbol": symbol, "reason": reason, "qty": trade["qty"]})
             notify(f"Venta {symbol}", f"{reason} @ {price:.6g} · PnL {trade['pnl']:+.2f}")
@@ -432,7 +550,7 @@ def run_cycle(
             trade = venue.sell(symbol, qty, price, reason="rebalance")
             if trade:
                 if trade.get("closed"):
-                    _append_journal(paths.journal, position, trade, symbol, now=now)
+                    _append_journal(paths.journal, position, trade, symbol, now=now, thesis=config.strategy)
                 _log(paths.log, "sell", now=now, symbol=symbol, qty=qty, price=price, reason="rebalance")
                 actions.append({"type": "sell", "symbol": symbol, "reason": "rebalance", "qty": qty})
                 notify(f"Venta {symbol}", f"rebalance @ {price:.6g}")
@@ -463,6 +581,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--once", action="store_true", help="alias de 'once'")
     parser.add_argument("--interval-seconds", type=int, default=3600)
     parser.add_argument("--venue", choices=("paper", "ccxt"), default="paper")
+    parser.add_argument(
+        "--strategy",
+        choices=(*PAPER_STRATEGIES, "all"),
+        default="tsmom",
+        help="variante de estrategia paper (all corre las 4 en libros separados)",
+    )
     parser.add_argument("--symbols", default="BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT")
     parser.add_argument("--interval", choices=("1h", "4h", "1d"), default="1d")
     parser.add_argument("--equity", type=float, default=10_000.0)
@@ -472,6 +596,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target-r", type=float, default=2.0)
     parser.add_argument("--vol-target", type=float, default=0.10)
     parser.add_argument("--max-weight", type=float, default=0.5)
+    parser.add_argument("--max-total-weight", type=float, default=1.0)
+    parser.add_argument("--funding-threshold", type=float, default=0.0003)
+    parser.add_argument("--funding-multiplier", type=float, default=0.5)
     parser.add_argument("--dry-run", action="store_true")
     return parser
 
@@ -485,29 +612,55 @@ def main(argv: list[str] | None = None) -> int:
     load_env()
     args = build_parser().parse_args(argv)
     symbols = [item.strip().upper() for item in args.symbols.split(",") if item.strip()]
-    config = TraderConfig(
-        symbols=symbols,
-        interval=args.interval,
-        initial_equity=args.equity,
-        fee_rate=args.fee,
-        slippage=args.slippage,
-        stop_pct=args.stop_pct,
-        target_r=args.target_r,
-        vol_target=args.vol_target,
-        max_weight=args.max_weight,
-        venue=args.venue,
-        dry_run=args.dry_run,
-    )
-    if args.venue == "paper":
-        venue = PaperVenue(PAPER_FILE, initial_equity=config.initial_equity, fee_rate=config.fee_rate, slippage=config.slippage)
-    else:
-        venue = CcxtVenue(fee_rate=config.fee_rate, slippage=config.slippage)
+    strategies = list(PAPER_STRATEGIES) if args.strategy == "all" else [args.strategy]
+    if args.venue == "ccxt" and any(strategy != "tsmom" for strategy in strategies):
+        print("error: las variantes overlay/funding/combined están en paper solamente", file=sys.stderr)
+        return 1
+
+    runners = []
+    for strategy in strategies:
+        config = TraderConfig(
+            strategy=strategy,
+            symbols=symbols,
+            interval=args.interval,
+            initial_equity=args.equity,
+            fee_rate=args.fee,
+            slippage=args.slippage,
+            stop_pct=args.stop_pct,
+            target_r=args.target_r,
+            vol_target=args.vol_target,
+            max_weight=args.max_weight,
+            max_total_weight=args.max_total_weight,
+            funding_threshold=args.funding_threshold,
+            funding_multiplier=args.funding_multiplier,
+            venue=args.venue,
+            dry_run=args.dry_run,
+        )
+        paths = paths_for(strategy)
+        if args.venue == "paper":
+            venue = PaperVenue(
+                paths.paper_file(),
+                initial_equity=config.initial_equity,
+                fee_rate=config.fee_rate,
+                slippage=config.slippage,
+            )
+        else:
+            venue = CcxtVenue(fee_rate=config.fee_rate, slippage=config.slippage)
+        runners.append((config, paths, venue))
 
     while True:
-        outcome = run_cycle(venue, ccxt_feed, config)
-        print(f"[{iso()}] equity={outcome['equity']} acciones={len(outcome['actions'])} bloqueos={outcome['blocked']}")
-        for action in outcome["actions"]:
-            print(f"  {action['type']} {action['symbol']} {action.get('reason', '')} qty={action.get('qty', 0):.8g}")
+        for config, paths, venue in runners:
+            outcome = run_cycle(venue, ccxt_feed, config, paths=paths)
+            prefix = f"[{config.strategy}] " if len(runners) > 1 else ""
+            print(
+                f"{prefix}[{iso()}] equity={outcome['equity']} "
+                f"acciones={len(outcome['actions'])} bloqueos={outcome['blocked']}"
+            )
+            for action in outcome["actions"]:
+                print(
+                    f"  {prefix}{action['type']} {action['symbol']} {action.get('reason', '')} "
+                    f"qty={action.get('qty', 0):.8g}"
+                )
         if args.command != "run":
             break
         time.sleep(args.interval_seconds)

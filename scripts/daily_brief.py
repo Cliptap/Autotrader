@@ -128,6 +128,47 @@ def build_brief(state_dir: Path = DEFAULT_STATE, data_dir: Path = DEFAULT_DATA, 
     else:
         lines_out.append("Sin posiciones en paper.")
 
+    lines_out += ["", "## Variantes paper", ""]
+    variants = []
+    for name in ("overlay", "funding", "combined"):
+        variant_path = state_dir / f"paper_{name}.json"
+        if not variant_path.is_file():
+            continue
+        variant_paper = _load_json(variant_path, {})
+        variant_positions = variant_paper.get("positions", {}) if isinstance(variant_paper, dict) else {}
+        variant_cash = float(variant_paper.get("cash", 0.0)) if isinstance(variant_paper, dict) else 0.0
+        variant_prices: dict[str, float] = {}
+        for symbol in variant_positions:
+            price = _latest_close(data_dir, symbol)
+            if price is not None:
+                variant_prices[symbol] = price
+        variant_equity = variant_cash + sum(
+            float(position["qty"]) * variant_prices.get(symbol, float(position["entry_price"]))
+            for symbol, position in variant_positions.items()
+        )
+        variant_journal = state_dir / f"trades_{name}.csv"
+        try:
+            variant_trades = journal_metrics.load_trades(variant_journal)
+            variant_metrics = journal_metrics.compute_metrics(variant_trades)
+            closed = variant_metrics.closed
+            win_rate = variant_metrics.win_rate
+            total_pnl = variant_metrics.total_pnl
+        except (OSError, ValueError):
+            closed, win_rate, total_pnl = 0, 0.0, 0.0
+        variants.append((name, variant_cash, variant_equity, len(variant_positions), closed, win_rate, total_pnl))
+    if variants:
+        lines_out += [
+            "| Variante | Cash | Equity estimada | Posiciones | Cerradas | Win rate | PnL |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for name, cash_v, equity_v, pos_count, closed, win_rate, total_pnl in variants:
+            lines_out.append(
+                f"| {name} | ${cash_v:,.2f} | ${equity_v:,.2f} | {pos_count} | "
+                f"{closed} | {win_rate:.1f}% | ${total_pnl:,.2f} |"
+            )
+    else:
+        lines_out.append("Sin variantes paper con estado propio.")
+
     lines_out += ["", "## Planes de riesgo activos", ""]
     if active_plans:
         lines_out += ["| Plan | Activo | Qty | Stop | Estado |", "| --- | --- | --- | --- | --- |"]

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from research.data import load_fng
 from research.engine import Bar, Config, HistoryView, align_bars, run_backtest, scramble_after
 from research.strategies.tsmom import Tsmom, TsmomParams
@@ -10,6 +12,7 @@ from research.strategies.tsmom_filters import (
     TsmomFundingParams,
 )
 from research.strategies.tsmom_overlay import TsmomOverlayParams, TsmomPortfolioOverlay
+from research.strategies.tsmom_combined import TsmomOverlayFunding
 
 DAY_MS = 86_400_000
 
@@ -133,6 +136,37 @@ def test_funding_filter_ignores_events_outside_trailing_window():
     )(history)
     assert old == base
     assert future == base
+
+
+def test_combined_overlay_funding_halves_extreme_funding_weights():
+    series = {**make(trending(80), "AAA"), **make(trending(80, slope=0.3), "BBB")}
+    history = view(series)
+    overlay = TsmomPortfolioOverlay(["AAA", "BBB"], overlay_params(vol_window=15))
+    overlay_weights = overlay(history)
+    assert set(overlay_weights) == {"AAA", "BBB"}
+    funding = {"AAA": {history.timestamp: 0.0005}, "BBB": {history.timestamp: 0.0001}}
+    combined = TsmomOverlayFunding(
+        ["AAA", "BBB"],
+        overlay_params=overlay_params(vol_window=15),
+        funding_by_symbol=funding,
+        funding_params=TsmomFundingParams(),
+    )
+    weights = combined(history)
+    assert weights["AAA"] == pytest.approx(overlay_weights["AAA"] * 0.5)
+    assert weights["BBB"] == pytest.approx(overlay_weights["BBB"])
+
+
+def test_combined_without_extreme_funding_matches_overlay():
+    series = {**make(trending(80), "AAA"), **make(trending(80, slope=0.3), "BBB")}
+    history = view(series)
+    overlay = TsmomPortfolioOverlay(["AAA", "BBB"], overlay_params(vol_window=15))
+    combined = TsmomOverlayFunding(
+        ["AAA", "BBB"],
+        overlay_params=overlay_params(vol_window=15),
+        funding_by_symbol={"AAA": {history.timestamp: 0.0001}},
+        funding_params=TsmomFundingParams(),
+    )
+    assert combined(history) == overlay(history)
 
 
 # ─── portfolio-vol overlay ───────────────────────────

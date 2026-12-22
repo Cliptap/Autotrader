@@ -34,14 +34,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - Research infra: `research_sweep.py` (PBO/DSR) y export de equity CSV/PNG +
   benchmark automático en `research_backtest.py`. Risk backlog: journal
   automático desde `risk_engine`, órdenes en vuelo en reconcile y HALT en MCP CCXT.
-- Overlay de volatilidad de cartera y filtro de funding extremo sobre TSMOM:
-  **ambos pasan gates de research**.
+- Overlay de volatilidad de cartera, filtro de funding extremo y su combinación
+  sobre TSMOM: **los tres pasan gates de research**.
   Overlay: Sharpe 1.12 vs 1.03, DD 4.76% vs 7.73%, DSR familia 0.991 (trial
   `t-2852d252`). Funding (>0.03%/8h, ×0.5): Sharpe 1.12, DD 5.46%, DSR familia
-  0.994 (trial `t-95ec081c`). Filtro F&G Extreme Greed: rechazado (Sharpe 0.99;
-  trial `t-800992da`). Reportes: `research/reports/tsmom-filters-2026-12-22.md`
-  y `tsmom-funding-2026-12-22.md`; candidatos a paper forward propio sin tocar
-  P4.3.
+  0.994 (trial `t-95ec081c`). Combinación overlay+funding: Sharpe 1.24, DD
+  3.82%, DSR familia 0.996 (trial `t-3eac3b52`). Filtro F&G Extreme Greed:
+  rechazado (Sharpe 0.99; trial `t-800992da`). Reportes:
+  `research/reports/tsmom-filters-2026-12-22.md`, `tsmom-funding-2026-12-22.md`
+  y `tsmom-combined-2026-12-22.md`. Implementadas en `trader.py` como libros
+  paper separados (`--strategy overlay|funding|combined|all`), sin tocar P4.3.
 - Fetch horario de social feeds programado en Task Scheduler (`AutotraderSocialFeeds`)
   para acumular snapshots point-in-time del consenso multi-feed.
 - P4.3 forward test en paper corriendo: `state/paper.json` inicializado en
@@ -69,9 +71,12 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 - [ ] **P2.4** Forward paper propio para las variantes que pasaron research:
   overlay de volatilidad de cartera (Sharpe 1.12, DD 4.76%, DSR familia 0.991;
-  trial `t-2852d252`) y filtro de funding extremo (Sharpe 1.12, DD 5.46%, DSR
-  familia 0.994; trial `t-95ec081c`). Implementarlas en el executor y correr ≥4
-  semanas en paper cada una antes de cualquier promoción.
+  trial `t-2852d252`), filtro de funding extremo (Sharpe 1.12, DD 5.46%, DSR
+  familia 0.994; trial `t-95ec081c`) y combinación overlay+funding (Sharpe 1.24,
+  DD 3.82%, DSR familia 0.996; trial `t-3eac3b52`). Implementadas en `trader.py`
+  con libros paper separados (`paper_<variante>.json` / `trades_<variante>.csv`)
+  y modo `--strategy all`; correr ≥4 semanas en paper antes de cualquier
+  promoción.
 
 - [x] **P2.1** TSMOM Donchian ensemble + volatility targeting (`research/strategies/tsmom.py`)
 - [x] **P2.2** Benchmark vs buy-and-hold y barrido de parámetros (plateau en 1d: Sharpe 0,45–0,58; 1h rechazado)

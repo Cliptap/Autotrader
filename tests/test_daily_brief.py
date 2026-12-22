@@ -88,3 +88,25 @@ def test_brief_handles_missing_state(tmp_path):
     brief = daily_brief.build_brief(tmp_path / "empty", tmp_path / "nodata")
     assert "Sin posiciones en paper" in brief
     assert "Sin planes activos" in brief
+    assert "Sin variantes paper con estado propio" in brief
+
+
+def test_brief_compares_paper_variants(tmp_path):
+    state, data = setup_state(tmp_path)
+    (state / "paper_overlay.json").write_text(
+        json.dumps({"cash": 2000.0, "positions": {}, "equity_peak": 2000.0, "day_start_equity": 2000.0}),
+        encoding="utf-8",
+    )
+    (state / "trades_funding.csv").write_text(
+        "id,opened_at,closed_at,symbol,market,side,qty,entry,exit,fees,stop,target,risk_pct,thesis,notes\n"
+        "f1,2026-12-01T00:00:00+00:00,2026-12-02T00:00:00+00:00,BTC/USDT,crypto,long,1,100,104,0,95,120,0.5,funding,y\n",
+        encoding="utf-8",
+    )
+    (state / "paper_funding.json").write_text(
+        json.dumps({"cash": 3000.0, "positions": {}, "equity_peak": 3000.0, "day_start_equity": 3000.0}),
+        encoding="utf-8",
+    )
+    brief = daily_brief.build_brief(state, data)
+    assert "## Variantes paper" in brief
+    assert "| overlay | $2,000.00 | $2,000.00 | 0 |" in brief
+    assert "| funding | $3,000.00 | $3,000.00 | 0 | 1 | 100.0% | $4.00 |" in brief

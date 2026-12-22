@@ -7,7 +7,8 @@ qué corre, cómo programarlo, cómo se avisa y cómo se frena.
 
 | Proceso | Cadencia | Qué hace |
 | --- | --- | --- |
-| `trader.py` | Cierre de vela (1h o 1d) | Evalúa TSMOM, rebalancea, abre/cierra y escribe journal |
+| `trader.py` | Cierre de vela (1h o 1d) | Evalúa TSMOM y variantes paper, rebalancea, abre/cierra y escribe journal |
+| `trader.py --strategy all` | Cada hora (Task Scheduler) | Corre baseline + overlay + funding + combined en libros separados |
 | `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
 | `reconcile.py` | Diario | Compara planes, venue, paper y journal |
 | `social_feeds.py fetch` | Cada hora | Snapshots de feeds sociales agénticos (`data/social/`) |

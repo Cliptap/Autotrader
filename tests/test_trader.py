@@ -85,6 +85,47 @@ def test_paper_venue_buy_and_sell_accounting(tmp_path):
     assert venue.cash() == pytest.approx(10_000.0 - 1_000.0 - 1.0 + 1_100.0 - 1.1)
 
 
+# ─── strategy variants / separate paper books ─────────
+def test_paths_for_variants_separates_files():
+    base = trader.paths_for("tsmom")
+    assert base.paper_file().name == "paper.json"
+    assert base.journal.name == "trades.csv"
+    assert base.log.name == "trader_log.jsonl"
+    for name in ("overlay", "funding", "combined"):
+        paths = trader.paths_for(name)
+        assert paths.paper_file().name == f"paper_{name}.json"
+        assert paths.journal.name == f"trades_{name}.csv"
+        assert paths.log.name == f"trader_log_{name}.jsonl"
+
+
+def test_build_strategy_supports_research_variants(monkeypatch):
+    monkeypatch.setattr(trader, "load_funding_history", lambda symbols, **kwargs: {})
+    config = make_config()
+    for name, expected in (
+        ("overlay", trader.TsmomPortfolioOverlay),
+        ("funding", trader.TsmomFundingFilter),
+        ("combined", trader.TsmomOverlayFunding),
+    ):
+        config.strategy = name
+        assert isinstance(trader.build_strategy(config), expected)
+
+
+def test_variant_cycles_use_their_own_state_and_journal(tmp_path, monkeypatch):
+    monkeypatch.setattr(trader, "load_funding_history", lambda symbols, **kwargs: {})
+    for name in ("overlay", "funding", "combined"):
+        config = make_config(strategy=name, lookbacks=(5, 10), vol_window=5)
+        paths = trader.paths_for(name, state_dir=tmp_path)
+        venue = make_venue(paths, config)
+        outcome = run_cycle(venue, feed_from(UP), config, paths)
+        assert outcome["actions"], name
+        assert paths.paper_file().is_file()
+        assert paths.paper_file().name == f"paper_{name}.json"
+        crash = UP + [UP[-1] * 0.7]
+        run_cycle(venue, feed_from(crash), config, paths)
+        text = paths.journal.read_text(encoding="utf-8")
+        assert name in text
+
+
 # ─── cycle ────────────────────────────────────────────
 def test_cycle_opens_position_and_is_idempotent(tmp_path):
     config = make_config()

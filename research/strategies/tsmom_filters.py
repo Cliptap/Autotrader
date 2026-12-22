@@ -67,7 +67,11 @@ class TsmomFngFilter:
 
 
 class TsmomFundingFilter:
-    """Scale TSMOM weights per symbol when trailing 24h funding is extreme positive."""
+    """Scale TSMOM weights per symbol when trailing 24h funding is extreme positive.
+
+    If ``base_params`` is None the instance only exposes ``filter_weights`` for
+    composability (used by combined overlay+funding).
+    """
 
     def __init__(
         self,
@@ -76,7 +80,7 @@ class TsmomFundingFilter:
         funding_by_symbol: dict[str, dict[int, float]] | None = None,
         params: TsmomFundingParams | None = None,
     ):
-        self.base = Tsmom(symbols, base_params)
+        self.base = Tsmom(symbols, base_params) if base_params is not None else None
         self.params = params or TsmomFundingParams()
         self.funding_by_symbol = funding_by_symbol or {}
         self._series: dict[str, tuple[list[int], list[float]]] = {}
@@ -99,15 +103,19 @@ class TsmomFundingFilter:
         window = rates[left:right]
         return sum(window) / len(window)
 
-    def __call__(self, history: History) -> dict[str, float]:
-        weights = self.base(history)
+    def filter_weights(self, weights: dict[str, float], timestamp: int) -> dict[str, float]:
         if not weights:
             return {}
         filtered: dict[str, float] = {}
         for symbol, weight in weights.items():
-            mean = self._mean_funding(symbol, history.timestamp)
+            mean = self._mean_funding(symbol, timestamp)
             if mean is not None and mean > self.params.threshold:
                 filtered[symbol] = weight * self.params.exposure_multiplier
             else:
                 filtered[symbol] = weight
         return filtered
+
+    def __call__(self, history: History) -> dict[str, float]:
+        if self.base is None:
+            raise ValueError("TsmomFundingFilter sin estrategia base: usar filter_weights")
+        return self.filter_weights(self.base(history), history.timestamp)
