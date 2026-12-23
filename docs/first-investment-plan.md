@@ -107,12 +107,17 @@ semana para dejar el camino operativo listo y decidir el candidato:
 
 ## 4. Checklist antes de la primera orden real
 
-- [ ] Estrategia elegida y monto máximo a arriesgar definidos por el usuario.
-- [ ] Adaptador live con seguimiento de posiciones, stops, idempotencia y
-      reconciliación implementado y probado en sandbox/testnet.
+- [x] Estrategia elegida y monto máximo a arriesgar definidos por el usuario:
+      P10.6 `t-72751d24`, **$100**.
+- [x] Adaptador live spot-only implementado (`micro_trader.py`) con seguimiento
+      de posiciones, stops/objetivo, idempotencia (`clientOrderId`), HALT y
+      reconciliación; **smoke test sandbox OK** (2026-12-23, ver
+      `docs/micro-live-adapter.md`).
 - [ ] Credenciales live trade-only (sin retiro), modo live y límites por orden
-      configurados; `state/HALT` funcional.
-- [ ] Operación paper equivalente registrada en el journal (regla dura).
+      configurados; `state/HALT` funcional y cuenta live reconciliada.
+- [ ] Operación paper equivalente registrada en el journal (regla dura): la
+      señal P10.6 está plana hoy (pesos 0), así que aún no hay operación.
 - [ ] `reconcile.py`/`reconcile_carry.py` limpios y plan de riesgo registrado
-      en `risk_engine.py`.
+      en `risk_engine.py` (para spot spot-only, `trader` no interviene; el
+      adaptador micro usa su propio estado).
 - [ ] Confirmación explícita del usuario para esa orden concreta.

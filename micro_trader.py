@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Spot-only executor for the $100 micro-capital TSMOM strategy (P10.6).
+
+Safety model:
+* Default/sandbox: uses CCXT sandbox when ``CCXT_SANDBOX=true`` (Binance testnet).
+* Live requires ``CCXT_SANDBOX=false``, ``ALLOW_LIVE=true``, ``DRY_RUN=false``
+  and an explicit ``--arm-live`` CLI flag for each invocation.
+* Hard micro rules: $100 reference capital, max $10 notional per symbol,
+  min order $5, stop -8% / target +16%, orders skip if delta < $5.
+* ``state/HALT`` or ``TRADING_HALTED=true`` blocks new buys (sells allowed).
+* State in ``state/micro_live.json``; actions in ``state/micro_live_log.jsonl``.
+
+Examples:
+    python micro_trader.py signal
+    python micro_trader.py cycle --dry-run
+    python micro_trader.py cycle --arm-live          # only after explicit confirmation
+    python scripts/smoke_micro_sandbox.py             # sandbox order lifecycle test
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+from env import env, load_env  # noqa: E402
+from research.engine import Bar, HistoryView, align_bars  # noqa: E402
+from research.strategies.tsmom_combined import TsmomOverlayFunding  # noqa: E402
+from research.strategies.tsmom_filters import TsmomFundingParams  # noqa: E402
+from research.strategies.tsmom_overlay import TsmomOverlayParams  # noqa: E402
+
+SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"]
+SYMBOL_MAP = {"BTCUSDT": "BTC/USDT", "ETHUSDT": "ETH/USDT", "SOLUSDT": "SOL/USDT", "BNBUSDT": "BNB/USDT"}
+BASE_ASSET = {"BTCUSDT": "BTC", "ETHUSDT": "ETH", "SOLUSDT": "SOL", "BNBUSDT": "BNB"}
+MAX_POSITION_USD = 10.0
+MIN_NOTIONAL_USD = 5.0
+STOP_PCT = 0.08
+TARGET_R = 2.0
+STATE_FILE = ROOT / "state" / "micro_live.json"
+LOG_FILE = ROOT / "state" / "micro_live_log.jsonl"
+
+
+def _iso(now: datetime | None = None) -> str:
+    return (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+
+
+def halt_active() -> bool:
+    if env("TRADING_HALTED", "false").lower() == "true":
+        return True
+    return (ROOT / "state" / "HALT").is_file()
+
+
+def load_state(path: Path = STATE_FILE) -> dict:
+    if not path.is_file():
+        return {"positions": {}, "orders": [], "updated_at": None}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {"positions": {}, "orders": []}
+    except (OSError, ValueError):
+        return {"positions": {}, "orders": [], "corrupt": True}
+
+
+def save_state(state: dict, path: Path = STATE_FILE) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    state["updated_at"] = _iso()
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def append_log(entry: dict, path: Path = LOG_FILE) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def build_strategy() -> TsmomOverlayFunding:
+    # Merge local funding CSVs with recent public fapi funding events.
+    from trader import load_funding_history
+
+    live_funding = load_funding_history([SYMBOL_MAP[s] for s in SYMBOLS])
+    funding = {symbol: live_funding[SYMBOL_MAP[symbol]] for symbol in SYMBOLS}
+    return TsmomOverlayFunding(
+        SYMBOLS,
+        overlay_params=TsmomOverlayParams(
+            lookbacks=(20, 40, 80),
+            vol_window=30,
+            target_vol=0.10,
+            periods_per_year=365.0,
+            max_weight=0.5,
+            max_total_weight=1.0,
+        ),
+        funding_by_symbol=funding,
+        funding_params=TsmomFundingParams(
+            threshold=0.0003,
+            window_ms=86_400_000,
+            exposure_multiplier=0.5,
+        ),
+    )
+
+
+def _bar_from_ohlcv(row: list, interval_ms: int = 86_400_000) -> Bar | None:
+    try:
+        ts = int(row[0])
+        return Bar(
+            timestamp=ts,
+            open=float(row[1]),
+            high=float(row[2]),
+            low=float(row[3]),
+            close=float(row[4]),
+            volume=float(row[5]),
+            available_at=ts + interval_ms - 1,
+        )
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def current_signal_weights(exchange, strategy: TsmomOverlayFunding | None = None) -> dict[str, float]:
+    """Compute weights from the latest closed daily bars (no lookahead)."""
+    strategy = strategy or build_strategy()
+    now_ms = int(time.time() * 1000)
+    series: dict[str, list[Bar]] = {}
+    for symbol in SYMBOLS:
+        raw = exchange.fetch_ohlcv(SYMBOL_MAP[symbol], "1d", limit=300)
+        bars = [bar for row in raw if (bar := _bar_from_ohlcv(row)) is not None]
+        # Keep only bars whose close has already passed (never the forming bar).
+        bars = [bar for bar in bars if bar.available_at <= now_ms]
+        series[symbol] = bars
+    timeline, aligned = align_bars(series)
+    if not timeline:
+        return {}
+    return dict(strategy(HistoryView(aligned, len(timeline) - 1)) or {})
+
+
+def compute_targets(weights: dict[str, float], equity: float, max_position: float = MAX_POSITION_USD) -> dict[str, float]:
+    targets = {}
+    for symbol in SYMBOLS:
+        weight = max(0.0, float(weights.get(symbol, 0.0)))
+        targets[symbol] = min(weight * float(equity), float(max_position)) if weight > 0 else 0.0
+    return targets
+
+
+def plan_orders(
+    weights: dict[str, float],
+    equity: float,
+    prices: dict[str, float],
+    positions_qty: dict[str, float],
+    entry_px: dict[str, float],
+    open_symbols: set[str] | None = None,
+    min_notional: float = MIN_NOTIONAL_USD,
+    max_position: float = MAX_POSITION_USD,
+) -> list[dict]:
+    """Pure order planner for one cycle. Returns sells first, then buys."""
+    open_symbols = open_symbols or set()
+    targets = compute_targets(weights, equity, max_position)
+    sells: list[dict] = []
+    buys: list[dict] = []
+    for symbol in SYMBOLS:
+        if symbol in open_symbols:
+            continue
+        price = float(prices.get(symbol, 0.0))
+        if price <= 0:
+            continue
+        qty = float(positions_qty.get(symbol, 0.0))
+        value = qty * price
+        entry = entry_px.get(symbol)
+        forced_reason = None
+        if qty > 0 and entry is not None:
+            stop = float(entry) * (1.0 - STOP_PCT)
+            target_price = float(entry) * (1.0 + STOP_PCT * TARGET_R)
+            if price <= stop:
+                forced_reason = "stop"
+            elif price >= target_price:
+                forced_reason = "target"
+        if forced_reason:
+            sells.append(
+                {"symbol": symbol, "side": "sell", "qty": qty, "price": price, "reason": forced_reason}
+            )
+            continue
+        target_value = targets[symbol]
+        if target_value <= 0.0 and qty > 0:
+            sells.append({"symbol": symbol, "side": "sell", "qty": qty, "price": price, "reason": "signal"})
+            continue
+        delta = target_value - value
+        if delta <= -min_notional:
+            qty_sell = min(qty, (-delta) / price)
+            if qty_sell > 0:
+                sells.append(
+                    {"symbol": symbol, "side": "sell", "qty": qty_sell, "price": price, "reason": "rebalance"}
+                )
+        elif delta >= min_notional and target_value >= min_notional:
+            qty_buy = delta / price
+            if qty_buy > 0:
+                buys.append(
+                    {"symbol": symbol, "side": "buy", "qty": qty_buy, "price": price, "reason": "signal"}
+                )
+    return sells + buys
+
+
+class MicroVenue:
+    """Thin CCXT spot wrapper with explicit sandbox/live safety gates."""
+
+    def __init__(self, arm_live: bool = False):
+        load_env()
+        self.exchange_id = env("CCXT_EXCHANGE", "binance").lower()
+        self.sandbox = env("CCXT_SANDBOX", "true").lower() == "true"
+        if not self.sandbox:
+            if not arm_live:
+                raise RuntimeError("live mode requires --arm-live")
+            if env("ALLOW_LIVE", "false").lower() != "true":
+                raise RuntimeError("ALLOW_LIVE=true required for live mode")
+            if env("DRY_RUN", "true").lower() != "false":
+                raise RuntimeError("DRY_RUN=false required for live mode")
+        import ccxt
+
+        cls = getattr(ccxt, self.exchange_id)
+        self.exchange = cls(
+            {
+                "apiKey": env("CCXT_API_KEY"),
+                "secret": env("CCXT_SECRET"),
+                "enableRateLimit": True,
+                "adjustForTimeDifference": True,
+                "timeout": int(float(env("REQUEST_TIMEOUT_SECONDS", "30")) * 1000),
+            }
+        )
+        if self.sandbox and "test" in getattr(self.exchange, "urls", {}):
+            self.exchange.set_sandbox_mode(True)
+        self.exchange.load_markets()
+        self.clock_offset_ms = 0
+        self.clock_ok = False
+        server_time = int(self.exchange.fetch_time())
+        self.clock_offset_ms = server_time - int(time.time() * 1000)
+        max_drift = int(float(env("CLOCK_MAX_DRIFT_MS", "5000")))
+        self.clock_ok = abs(self.clock_offset_ms) <= max_drift
+        if not self.clock_ok:
+            raise RuntimeError(f"clock drift {self.clock_offset_ms}ms exceeds {max_drift}ms")
+        self.max_order_usd = float(env("MAX_ORDER_VALUE_USD", "50") or 50)
+
+    @property
+    def mode(self) -> str:
+        return "SANDBOX" if self.sandbox else "LIVE"
+
+    def prices(self) -> dict[str, float]:
+        out = {}
+        for symbol in SYMBOLS:
+            ticker = self.exchange.fetch_ticker(SYMBOL_MAP[symbol])
+            last = ticker.get("last") or ticker.get("close")
+            if last is not None:
+                out[symbol] = float(last)
+        return out
+
+    def balances(self) -> dict:
+        balance = self.exchange.fetch_balance()
+        free = balance.get("free") or {}
+        used = balance.get("used") or {}
+        total = balance.get("total") or {}
+        out = {"USDT": float(total.get("USDT", 0.0) or 0.0)}
+        for symbol in SYMBOLS:
+            base = BASE_ASSET[symbol]
+            out[base] = float(free.get(base, 0.0) or 0.0) + float(used.get(base, 0.0) or 0.0)
+        return out
+
+    def open_orders(self, symbol: str | None = None) -> list[dict]:
+        if symbol is not None:
+            return list(self.exchange.fetch_open_orders(SYMBOL_MAP[symbol]))
+        orders = []
+        for sym in SYMBOLS:
+            orders.extend(self.exchange.fetch_open_orders(SYMBOL_MAP[sym]))
+        return orders
+
+    def market_min_notional(self, symbol: str) -> float:
+        market = self.exchange.market(SYMBOL_MAP[symbol])
+        limits = market.get("limits", {})
+        cost_min = (limits.get("cost") or {}).get("min")
+        if cost_min is not None:
+            return float(cost_min)
+        return MIN_NOTIONAL_USD
+
+    def market_precision(self, symbol: str) -> tuple[int, int]:
+        market = self.exchange.market(SYMBOL_MAP[symbol])
+        amount_precision = (market.get("precision") or {}).get("amount")
+        price_precision = (market.get("precision") or {}).get("price")
+        return int(amount_precision if amount_precision is not None else 8), int(
+            price_precision if price_precision is not None else 8
+        )
+
+    def order_by_client_id(self, symbol: str, client_id: str) -> dict | None:
+        try:
+            order = self.exchange.fetch_order(None, SYMBOL_MAP[symbol], {"origClientOrderId": client_id})
+            return order if isinstance(order, dict) else None
+        except Exception:  # noqa: BLE001 - order may not exist / not supported
+            return None
+
+    def create_market_order(self, symbol: str, side: str, qty: float, client_id: str) -> dict:
+        if side == "buy" and halt_active():
+            raise RuntimeError("HALT active: new buys blocked")
+        price = self.prices()[symbol]
+        qty = float(self.exchange.amount_to_precision(SYMBOL_MAP[symbol], qty))
+        notional = qty * price
+        if notional < max(MIN_NOTIONAL_USD, self.market_min_notional(symbol)):
+            raise ValueError(f"order notional ${notional:.2f} below minimum")
+        if side == "buy" and notional > min(self.max_order_usd, MAX_POSITION_USD):
+            raise ValueError(f"order notional ${notional:.2f} exceeds max")
+        return self.exchange.create_order(
+            SYMBOL_MAP[symbol], "market", side, qty, None, {"newClientOrderId": client_id}
+        )
+
+    def create_limit_order(self, symbol: str, side: str, qty: float, price: float, client_id: str) -> dict:
+        if side == "buy" and halt_active():
+            raise RuntimeError("HALT active: new buys blocked")
+        qty_text = self.exchange.amount_to_precision(SYMBOL_MAP[symbol], qty)
+        price_text = self.exchange.price_to_precision(SYMBOL_MAP[symbol], price)
+        return self.exchange.create_order(
+            SYMBOL_MAP[symbol], "limit", side, float(qty_text), float(price_text), {"newClientOrderId": client_id}
+        )
+
+    def cancel_order(self, order_id: str, symbol: str) -> dict:
+        return self.exchange.cancel_order(order_id, SYMBOL_MAP[symbol])
+
+    def reconcile(self, state: dict, balances: dict) -> list[dict]:
+        findings = []
+        positions = state.get("positions") or {}
+        for symbol in SYMBOLS:
+            local_qty = float((positions.get(symbol) or {}).get("qty", 0.0))
+            actual_qty = float(balances.get(BASE_ASSET[symbol], 0.0))
+            tolerance = max(1e-8, abs(actual_qty) * 1e-4)
+            if abs(local_qty - actual_qty) > tolerance:
+                findings.append(
+                    {
+                        "kind": "position_mismatch",
+                        "symbol": symbol,
+                        "local_qty": local_qty,
+                        "exchange_qty": actual_qty,
+                    }
+                )
+        return findings
+
+
+def _public_exchange():
+    import ccxt
+
+    join = getattr(ccxt, env("CCXT_EXCHANGE", "binance"))
+    return join({"enableRateLimit": True})
+
+
+def cmd_signal(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Señal actual P10.6 y targets para $100.")
+    parser.add_argument("--equity", type=float, default=100.0)
+    args = parser.parse_args(argv)
+    exchange = _public_exchange()
+    weights = current_signal_weights(exchange)
+    targets = compute_targets(weights, args.equity)
+    print(f"[{_iso()}] señal P10.6 weights: " + ", ".join(f"{s}={weights.get(s, 0):.4f}" for s in SYMBOLS))
+    print("  targets $100: " + ", ".join(f"{s}=${targets[s]:.2f}" for s in SYMBOLS))
+    return 0
+
+
+def cmd_cycle(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Ciclo TSMOM micro spot P10.6 (sandbox/live).")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--arm-live", action="store_true")
+    args = parser.parse_args(argv)
+    load_env()
+    venue = MicroVenue(arm_live=args.arm_live)
+    state = load_state()
+    if state.get("corrupt"):
+        print("error: state/micro_live.json corrupto; abortando", file=sys.stderr)
+        return 1
+    balances = venue.balances()
+    prices = venue.prices()
+    open_orders = venue.open_orders()
+    findings = venue.reconcile(state, balances)
+    if findings:
+        print("error: reconciliación con diferencias; abortando:", findings, file=sys.stderr)
+        return 2
+    equity = balances.get("USDT", 0.0) + sum(
+        balances.get(BASE_ASSET[s], 0.0) * prices.get(s, 0.0) for s in SYMBOLS
+    )
+    weights = current_signal_weights(venue.exchange)
+    positions_qty = {s: float((state.get("positions") or {}).get(s, {}).get("qty", 0.0)) for s in SYMBOLS}
+    entry_px = {s: float((state.get("positions") or {}).get(s, {}).get("entry_price", 0.0)) for s in SYMBOLS if (state.get("positions") or {}).get(s)}
+    open_symbols = {sym for sym in SYMBOLS if any(
+        o.get("symbol") == SYMBOL_MAP[sym] or str(o.get("symbol", "")).startswith(BASE_ASSET[sym] + "/")
+        for o in open_orders
+    )}
+    orders = plan_orders(weights, equity, prices, positions_qty, entry_px, open_symbols)
+    print(f"[{_iso()}] mode={venue.mode} equity=${equity:.2f} weights={weights}")
+    if not orders:
+        print("  sin órdenes (delta < $5 o sin señal)")
+        return 0
+    for order in orders:
+        print(f"  plan {order['side']} {order['symbol']} ${order['qty'] * order['price']:.2f} reason={order['reason']}")
+    if args.dry_run:
+        return 0
+    # Execute sequentially, recording each client_order_id before sending.
+    state.setdefault("orders", [])
+    for seq, order in enumerate(orders):
+        symbol = order["symbol"]
+        side = order["side"]
+        qty = order["qty"]
+        # Recompute qty at current price if needed? Keep planner qty; venue rounds precision.
+        client_id = f"micro-{datetime.now(timezone.utc):%Y%m%d%H%M%S}-{symbol}-{side[0]}{seq}"[:36]
+        record = {"ts": _iso(), "client_order_id": client_id, **{k: order[k] for k in ("symbol", "side", "qty", "price", "reason")}}
+        state["orders"].append(record)
+        save_state(state)
+        append_log({"action": "order_intent", **record})
+        try:
+            result = venue.create_market_order(symbol, side, qty, client_id)
+        except Exception as exc:  # noqa: BLE001
+            # On timeout/unknown, try to reconcile by client id before any retry.
+            found = venue.order_by_client_id(symbol, client_id)
+            append_log({"action": "order_error", "client_order_id": client_id, "error": str(exc), "found": bool(found)})
+            print(f"  error orden {symbol} {side}: {exc} (reconciliado={bool(found)})", file=sys.stderr)
+            continue
+        record["order_id"] = result.get("id")
+        record["status"] = result.get("status")
+        save_state(state)
+        append_log({"action": "order_result", **record})
+        # Update local positions from filled market order.
+        if result.get("status") in ("closed", "filled") or result.get("filled"):
+            filled_qty = float(result.get("filled") or qty)
+            fill_price = float(result.get("average") or result.get("price") or order["price"])
+            pos = state.setdefault("positions", {}).get(symbol)
+            if side == "sell":
+                if pos:
+                    pos["qty"] = max(0.0, float(pos["qty"]) - filled_qty)
+                    if pos["qty"] <= 1e-12:
+                        state["positions"].pop(symbol, None)
+            else:
+                if pos:
+                    total_qty = float(pos["qty"]) + filled_qty
+                    pos["entry_price"] = (float(pos["entry_price"]) * float(pos["qty"]) + fill_price * filled_qty) / total_qty
+                    pos["qty"] = total_qty
+                else:
+                    state["positions"][symbol] = {
+                        "qty": filled_qty,
+                        "entry_price": fill_price,
+                        "opened_at": _iso(),
+                    }
+            save_state(state)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Micro-capital $100 TSMOM live/sandbox adapter (P10.6).")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sig = sub.add_parser("signal", help="Calcular señal actual y targets para $100")
+    sig.add_argument("--equity", type=float, default=100.0)
+    cyc = sub.add_parser("cycle", help="Ejecutar un ciclo (requiere sandbox o --arm-live)")
+    cyc.add_argument("--dry-run", action="store_true")
+    cyc.add_argument("--arm-live", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")  # type: ignore[union-attr]
+        except (AttributeError, ValueError):
+            pass
+    load_env()
+    args = build_parser().parse_args(argv)
+    if args.command == "signal":
+        return cmd_signal(["--equity", str(args.equity)])
+    if args.command == "cycle":
+        cycle_args = []
+        if args.dry_run:
+            cycle_args.append("--dry-run")
+        if args.arm_live:
+            cycle_args.append("--arm-live")
+        return cmd_cycle(cycle_args)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
