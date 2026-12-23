@@ -8,10 +8,11 @@ qué corre, cómo programarlo, cómo se avisa y cómo se frena.
 | Proceso | Cadencia | Qué hace |
 | --- | --- | --- |
 | `trader.py` | Cierre de vela (1h o 1d) | Evalúa TSMOM y variantes paper, rebalancea, abre/cierra y escribe journal |
-| `trader.py --strategy all` | Cada hora (Task Scheduler) | Corre baseline + overlay + funding + combined en libros separados |
+| `trader.py --strategy all` | Cada hora (Docker `trader`) | Corre baseline + overlay + funding + combined en libros separados |
+| `carry_trader.py --once` | Cada hora (Docker `carry`) | Carry de funding rebalanceado paper (P8.5), 4 pares delta-neutral |
 | `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
 | `reconcile.py` | Diario | Compara planes, venue, paper y journal |
-| `social_feeds.py fetch` | Cada hora | Snapshots de feeds sociales agénticos (`data/social/`) |
+| `social_feeds.py fetch` | Cada hora (Docker `social-feeds`) | Snapshots de feeds sociales agénticos (`data/social/`) |
 | Agente OpenCode | Diario / a demanda | Investiga, revisa, escribe handoff |
 
 Si el agente está apagado, `trader.py` y `risk_engine.py` siguen operando.
@@ -44,34 +45,42 @@ python risk_engine.py run --interval 60
 
 ## Programarlo
 
-### Windows (Task Scheduler)
+### Docker (método principal en este equipo)
 
-```powershell
-$action  = New-ScheduledTaskAction -Execute "python" `
-  -Argument "trader.py --once" -WorkingDirectory "C:\ruta\Autotrader"
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
-  -RepetitionInterval (New-TimeSpan -Hours 1)
-$set     = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-Register-ScheduledTask -TaskName "AutotraderTrader" -Action $action -Trigger $trigger -Settings $set
+`Dockerfile` + `docker-compose.yml` en la raíz del repo corren los tres servicios
+en segundo plano (sin consolas ni ventanas de PowerShell/CMD). El estado y los
+datos se montan desde el host (`./:/app`), así que `state/*.json`, el journal y
+`data/` siguen siendo los mismos archivos.
+
+| Servicio | Comando | Cadencia |
+| --- | --- | --- |
+| `trader` | `python trader.py run --interval-seconds 3600 --strategy all` | horaria |
+| `carry` | `python carry_trader.py run --interval-seconds 3600` | horaria |
+| `social-feeds` | `python scripts/social_feeds.py fetch --source all --limit 25` en loop | horaria |
+
+```bash
+cd cliptap-scanner
+docker compose up -d --build      # construir y arrancar
+docker compose ps                 # estado
+docker compose logs -f trader     # logs (trader | carry | social-feeds)
+docker compose down               # frenar todo (los contenedores se auto-reinician si no)
 ```
 
-Un trigger por hora dispara `--once`; el estado vive en `state/paper.json` y es
-idempotente: si no hay cambios de señal, no opera.
+- `restart: unless-stopped` + Docker Desktop al iniciar sesión mantienen los
+  servicios arriba; los ciclos son idempotentes (estado en `state/`).
+- Los logs van al driver de Docker (`docker compose logs`); `trader_run.log` y
+  `carry_trader_run.log` quedaron como archivos del scheduler anterior.
+- No requiere claves: el paper usa APIs públicas y `.env` (montado por bind).
+  Para Docker desde el primer arranque: `docker compose up -d`.
+- Si Docker Desktop no está corriendo (p. ej. tras reiniciar Windows), arrancarlo
+  y `docker compose up -d` (o configurar Docker Desktop para iniciar solo).
 
-Tarea equivalente registrada para los feeds sociales (snapshots point-in-time):
+### Windows (Task Scheduler — legado, deshabilitado)
 
-```powershell
-$py = (Get-Command python).Source
-$wd = "C:\ruta\Autotrader"
-$action  = New-ScheduledTaskAction -Execute $py `
-  -Argument "scripts\social_feeds.py fetch --source all --limit 25" -WorkingDirectory $wd
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
-  -RepetitionInterval (New-TimeSpan -Hours 1)
-$set     = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
-  -DontStopIfGoingOnBatteries
-Register-ScheduledTask -TaskName "AutotraderSocialFeeds" -Action $action `
-  -Trigger $trigger -Settings $set
-```
+Las tareas `AutotraderPaperTrader`, `AutotraderCarryTrader` y
+`AutotraderSocialFeeds` abrían consolas de PowerShell cada hora; quedaron
+**deshabilitadas** al migrar a Docker (`Disable-ScheduledTask`). Para volver
+atrás (no recomendado), `schtasks /change /tn <nombre> /enable`.
 
 ### Linux (systemd)
 
@@ -93,24 +102,6 @@ WantedBy=multi-user.target
 ```
 
 El `risk_engine.py` se programa igual (ver `docs/risk-engine.md`).
-
-### Docker (opcional)
-
-```yaml
-services:
-  core:
-    image: python:3.12-slim
-    working_dir: /app
-    volumes: [".:/app"]
-    env_file: .env
-    command: python risk_engine.py run --interval 60
-  trader:
-    image: python:3.12-slim
-    working_dir: /app
-    volumes: [".:/app"]
-    env_file: .env
-    command: python trader.py run --interval-seconds 3600
-```
 
 ## Notificaciones
 

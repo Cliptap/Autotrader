@@ -12,10 +12,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   P2.4 variantes paper en paralelo (overlay, funding, combined, desde 2026-12-22)
   + **P8.5 carry rebalanceado paper (desde 2026-12-22)**.
 - P0–P3 completos. P4.1, P4.2, P5.x, P6.0 y P6.1 completos.
-- **Tareas programadas activas**:
-  - `AutotraderPaperTrader`: horaria, `trader.py --once --strategy all`, libros
-    separados `state/paper*.json` / `trades*.csv` / `trader_log*.jsonl`.
-  - `AutotraderSocialFeeds`: horaria, `scripts/social_feeds.py fetch --source all --limit 25`.
+- **Procesos de fondo (Docker, desde 2026-12-23)**: `docker compose up -d`
+  (ver `docs/autonomy.md`); Task Scheduler (`AutotraderPaperTrader`,
+  `AutotraderCarryTrader`, `AutotraderSocialFeeds`) quedó **deshabilitado**.
+  - `trader`: `trader.py run --interval-seconds 3600 --strategy all` (paper
+    baseline + overlay/funding/combined, libros `state/paper*.json`).
+  - `carry`: `carry_trader.py run --interval-seconds 3600` (P8.5).
+  - `social-feeds`: `scripts/social_feeds.py fetch --source all --limit 25` horario.
 - **Research con veredicto** (registro en `research/trials.jsonl`; reportes en
   `research/reports/`):
   - TSMOM 4-activos 1d baseline: aceptado (Sharpe 1.03, DD 7.73%).

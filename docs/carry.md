@@ -78,7 +78,7 @@ python scripts/reconcile_carry.py \
 (`state/carry_paper.json`) y datos públicos de Binance (spot ticker, perp
 `premiumIndex` mark price y funding 8h; sin claves, sin órdenes reales).
 
-Ciclo (`--once`, horario vía Task Scheduler `AutotraderCarryTrader`):
+Ciclo (`--once`, horario vía servicio Docker `carry` en `docker-compose.yml`):
 
 1. abre los 4 pares (spot long + perp short) a 20% del equity cada uno si está plano;
 2. devenga funding desde el último settlement 8h procesado (nunca histórico);
@@ -95,8 +95,8 @@ python scripts/reconcile_carry.py --state state/carry_paper.json --json
 
 El estado (`state/carry_paper.json`) guarda `spot`/`perp` con qty idéntica,
 `cash`, `funding_collected`, `last_funding_time` y `last_rebalance_day`. El log
-de acciones va a `state/carry_trader_log.jsonl`. La salida del scheduler va a
-`state/carry_trader_run.log`.
+de acciones va a `state/carry_trader_log.jsonl`. La salida del proceso va a
+`docker compose logs carry` (el scheduler anterior escribía `state/carry_trader_run.log`).
 
 - **Stop / riesgo**: al ser delta-neutral, el riesgo duro es la liquidación por
   margen (mantenimiento 10% del notional perp = ~8% del equity), no un stop

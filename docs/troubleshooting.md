@@ -58,8 +58,8 @@ problemas de redondeo de decimales. Validar compuertas con limit.
 | --- | --- | --- |
 | No llegan notificaciones | Topic distinto o app sin suscripción | Probar con `curl -d test https://ntfy.sh/<topic>` |
 | Una fuente social falla | API pública caída o cambiada | `python scripts/social_feeds.py sources`; el resto sigue funcionando |
-| Una tarea programada no corre | PC apagada o tarea deshabilitada | Revisar Task Scheduler: `Get-ScheduledTask -TaskName "Autotrader*"` |
-| `trader.py` no hace nada | Sin señal de la estrategia | Normal: espera el breakout; mirar `state/trader_run.log` |
+| Un servicio Docker no corre | Docker Desktop apagado o contenedor caído | `docker compose ps`; `docker compose up -d`; `docker compose logs <servicio>` |
+| `trader.py` no hace nada | Sin señal de la estrategia | Normal: espera el breakout; mirar `docker compose logs trader` |
 | `reconcile.py` falla | Estado local incompleto o incoherente | Revisar `--markdown` y resolver con evidencia antes de operar |
 
 ## Windows

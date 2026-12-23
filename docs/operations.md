@@ -6,8 +6,8 @@
 
 1. `python scripts/preflight.py` — entorno y credenciales.
 2. `python scripts/reconcile.py` — paper, venue, planes y journal cuadran.
-3. Verificar el motor de riesgo: `python risk_engine.py check` y que el proceso
-   esté vivo (Task Scheduler o systemd).
+3. Verificar el motor de riesgo: `python risk_engine.py check` y que los
+   servicios estén vivos (`docker compose ps`; Task Scheduler quedó deshabilitado).
 4. Leer `.opencode/knowledge/DASHBOARD.md` y el último handoff.
 5. Comparar las predicciones de la sesión anterior con los snapshots del
    collector. ¿Acertamos dirección, magnitud y timing?

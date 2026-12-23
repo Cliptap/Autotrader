@@ -1,0 +1,27 @@
+name: autotrader
+
+# Background services migrated from Windows Task Scheduler (no console windows).
+# Run:  docker compose up -d --build
+# Logs: docker compose logs -f trader|carry|social-feeds
+# Stop: docker compose down
+x-service: &service
+  build: .
+  image: autotrader:local
+  working_dir: /app
+  volumes:
+    - ./:/app
+  restart: unless-stopped
+
+services:
+  trader:
+    <<: *service
+    command: python trader.py run --interval-seconds 3600 --strategy all
+
+  carry:
+    <<: *service
+    command: python carry_trader.py run --interval-seconds 3600
+
+  social-feeds:
+    <<: *service
+    command: sh -c "while true; do python scripts/social_feeds.py fetch --source all --limit 25; sleep 3600; done"
+
