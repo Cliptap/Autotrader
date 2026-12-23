@@ -42,6 +42,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     (+40.67%, Sharpe **3.32**, DD **6.41%**, 0 margin calls, margen 1.207;
     intrabar 0 brechas; funding $5,259.68; fees rebal. $740.29). Mismo gross 80%
     repartido 80%/11; diversifica funding de alts y corta la cola a la mitad.
+  - Flujos de stablecoins risk-on BTC/ETH `t-a67ad684` (P10.1): **rechazado**
+    (+165.54% neto, Sharpe 0.90 vs BTC 0.75, DD 22.50% vs 76.63%, 449 trades;
+    falla DD <15% y DSR 0.000 con n=52). Señal con valor de riesgo pero no pasa
+    gates; no re-tunear.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -62,11 +66,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   ~2027-01-19 (4 semanas); P8.5 y P8.5-bis carry hasta ~2027-01-20 (4 semanas);
   P6.2 forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: ninguno abierto; P8.7 candidato ya está en paper
-  (P8.5-bis, servicio `carry-11`), P9.3 cerrado (no re-tunear). Próximos hitos
-  por calendario: P6.2 (~2027-01-04) y cierres de forward P4.3/P2.4/P8.5/P8.5-bis
+- **Próximo paso de research**: revisar la política del DSR por familia (el
+  registro global de 52 trials hace casi inalcanzable el gate para señales
+  nuevas) y, si se mantiene, evaluar el frente de volatilidad con Deribit
+  (`deribit.py`) como próxima ficha; P10.1 no se re-tunea. Próximos hitos por
+  calendario: P6.2 (~2027-01-04) y cierres de forward P4.3/P2.4/P8.5/P8.5-bis
   (~2027-01-18/20).
-- **Verificación**: suite completa 383 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 427 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
 
@@ -236,6 +242,21 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   con order book real, maker con modelo de fills) requieren ficha + test de
   costos; la grilla previa quedó rechazada. Límites dinámicos de riesgo/costos
   ya reemplazaron el tope fijo de 5 ops/día (revisar `docs/risk-policy.md`).
+
+## P10 — Datos alternativos y flujos
+
+- [x] **P10.1** Flujos de stablecoins como señal risk-on en BTC/ETH (ficha
+  `stablecoin-flows-2026-12-23.md`, trial `t-a67ad684` **rechazado**): supply
+  total DefiLlama (`data/history/onchain/stablecoin_supply.csv`, 2017-11→2026-12),
+  `g30(D) = S_D/S_{D-30} - 1 > 0` → long BTC+ETH con vol target 10% por activo,
+  si no cash; 2020-01-01→2026-12-20, costos 0.10%+0.05%. Neto +165.54% (gross
+  +181.98%), Sharpe 0.90 (gross 0.95), vol 17.33%, DD **22.50%**, 449 trades,
+  DSR 0.000 (n=52). Supera Sharpe del benchmark BTC (0.75) y baja su DD (76.6%
+  → 22.5%), pero falla gates DD <15% y DSR. Reporte:
+  `research/reports/stablecoin-flows-2026-12-23.md`. No re-tunear; queda
+  pendiente revisar la política de DSR por familia (el registro global eleva
+  SR0 con la familia carry). Infra: `research/strategies/stablecoin_flow.py`,
+  `--strategy stablecoin_flow` + `--stablecoin-file`, `scripts/fetch_onchain_history.py`.
 
 ## P7 — Micro-capital $100
 

@@ -55,6 +55,26 @@ def load_funding(path: str | Path) -> dict[int, float]:
     return rates
 
 
+def load_onchain_series(path: str | Path, value_key: str = "total_usd") -> dict[int, float]:
+    """Read an on-chain daily CSV (timestamp ms, value) into timestamp -> value."""
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"no existe {source}")
+    series: dict[int, float] = {}
+    with source.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        required = {"timestamp", value_key}
+        missing = required - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"faltan columnas en {source}: {', '.join(sorted(missing))}")
+        for row in reader:
+            try:
+                series[int(row["timestamp"])] = float(row[value_key])
+            except (KeyError, TypeError, ValueError):
+                continue
+    return series
+
+
 def load_fng(path: str | Path) -> list[tuple[int, int, str]]:
     """Read the Fear & Greed CSV (timestamp, value, classification), sorted."""
     source = Path(path)

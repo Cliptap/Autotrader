@@ -191,6 +191,11 @@ python scripts/research_backtest.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT \
 - `--strategy csmom --long-short` corre el momentum cross-sectional long/short
   (`research/strategies/csmom.py`) con rebalanceo mensual; usado en sectores
   SPDR (`XL*`).
+- `--strategy stablecoin_flow` corre `research/strategies/stablecoin_flow.py`
+  (risk-on si el supply total de stablecoins crece en 30 días, leído de
+  `--stablecoin-file`, default `data/history/onchain/stablecoin_supply.csv`;
+  long-only BTC/ETH con vol targeting). El CSV se regenera con
+  `python scripts/fetch_onchain_history.py` (DefiLlama, gratis).
 
 ```bash
 python scripts/research_backtest.py --data data/history --market stocks \

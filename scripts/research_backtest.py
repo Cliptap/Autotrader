@@ -228,6 +228,20 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 max_weight=args.max_weight,
             ),
         )
+    if name == "stablecoin_flow":
+        from research.data import load_onchain_series
+        from research.strategies.stablecoin_flow import StablecoinFlow, StablecoinFlowParams
+
+        supply = load_onchain_series(getattr(args, "stablecoin_file"))
+        return StablecoinFlow(
+            symbols,
+            supply,
+            StablecoinFlowParams(
+                vol_target=args.vol_target,
+                periods_per_year=PERIODS_PER_YEAR[args.interval],
+                max_weight=args.max_weight,
+            ),
+        )
     raise SystemExit(f"estrategia desconocida: {name}")
 
 
@@ -365,6 +379,11 @@ def add_strategy_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--top-k", type=int, default=2, help="CSMOM: activos seleccionados")
     parser.add_argument("--fng-file", default=str(ROOT / "data" / "history" / "fng.csv"))
+    parser.add_argument(
+        "--stablecoin-file",
+        default=str(ROOT / "data" / "history" / "onchain" / "stablecoin_supply.csv"),
+        help="CSV de supply de stablecoins (timestamp ms, total_usd) para --strategy stablecoin_flow",
+    )
     parser.add_argument("--fng-class", default="Extreme Greed")
     parser.add_argument("--fng-multiplier", type=float, default=0.5)
     parser.add_argument("--funding-threshold", type=float, default=0.0003)

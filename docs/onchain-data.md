@@ -84,6 +84,15 @@ Notas de implementación:
 - Los datos son en vivo: si se usan en una investigación reproducible, guardar
   el JSON (`--json --series > snapshot.json`) y referenciar fecha/hora.
 
+## Uso en research (serie guardada)
+
+`python scripts/fetch_onchain_history.py` baja el supply total de stablecoins a
+`data/history/onchain/stablecoin_supply.csv` (`timestamp,available_at,total_usd`,
+timestamps en ms UTC). El CLI de research la consume con
+`--strategy stablecoin_flow --stablecoin-file <csv>` (ver `docs/backtest.md`).
+Primera ficha: `research/hypotheses/stablecoin-flows-2026-12-23.md` (rechazada
+por DD y DSR; `t-a67ad684`).
+
 ## Flujo para research de flujos
 
 1. `coingecko.py global` / `markets` para contexto de régimen y dominancia.
