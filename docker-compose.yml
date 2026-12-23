@@ -2,7 +2,7 @@ name: autotrader
 
 # Background services migrated from Windows Task Scheduler (no console windows).
 # Run:  docker compose up -d --build
-# Logs: docker compose logs -f trader|carry|carry-11|social-feeds
+# Logs: docker compose logs -f trader|carry|carry-11|social-feeds|orderbook
 # Stop: docker compose down
 x-service: &service
   build: .
@@ -31,4 +31,11 @@ services:
   social-feeds:
     <<: *service
     command: sh -c "while true; do python scripts/social_feeds.py fetch --source all --limit 25; sleep 3600; done"
+
+  orderbook:
+    <<: *service
+    command: >-
+      python scripts/collect_orderbook.py
+      --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT
+      --interval-seconds 5 --levels 10 --out data/orderbook
 

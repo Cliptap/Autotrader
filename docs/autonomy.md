@@ -14,6 +14,7 @@ qué corre, cómo programarlo, cómo se avisa y cómo se frena.
 | `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
 | `reconcile.py` | Diario | Compara planes, venue, paper y journal |
 | `social_feeds.py fetch` | Cada hora (Docker `social-feeds`) | Snapshots de feeds sociales agénticos (`data/social/`) |
+| `collect_orderbook.py` | Continuo (Docker `orderbook`) | Captura piloto top-10 depth cada 5 s de 4 perpetuos (`data/orderbook/`, ver `docs/orderbook-capture.md`) |
 | Agente OpenCode | Diario / a demanda | Investiga, revisa, escribe handoff |
 
 Si el agente está apagado, `trader.py` y `risk_engine.py` siguen operando.
@@ -48,7 +49,7 @@ python risk_engine.py run --interval 60
 
 ### Docker (método principal en este equipo)
 
-`Dockerfile` + `docker-compose.yml` en la raíz del repo corren los cuatro
+`Dockerfile` + `docker-compose.yml` en la raíz del repo corren los cinco
 servicios en segundo plano (sin consolas ni ventanas de PowerShell/CMD). El
 estado y los datos se montan desde el host (`./:/app`), así que `state/*.json`, el
 journal y `data/` siguen siendo los mismos archivos.
@@ -59,12 +60,13 @@ journal y `data/` siguen siendo los mismos archivos.
 | `carry` | `python carry_trader.py run --interval-seconds 3600` | horaria |
 | `carry-11` | `python carry_trader.py run --interval-seconds 3600 --symbols <11> --gross-notional-pct 0.80 --state state/carry_paper_11.json --log state/carry_trader_11_log.jsonl` | horaria |
 | `social-feeds` | `python scripts/social_feeds.py fetch --source all --limit 25` en loop | horaria |
+| `orderbook` | `python scripts/collect_orderbook.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT --interval-seconds 5 --levels 10 --out data/orderbook` | continua (WS) |
 
 ```bash
 cd cliptap-scanner
 docker compose up -d --build      # construir y arrancar
 docker compose ps                 # estado
-docker compose logs -f trader     # logs (trader | carry | carry-11 | social-feeds)
+docker compose logs -f trader     # logs (trader | carry | carry-11 | social-feeds | orderbook)
 docker compose down               # frenar todo (los contenedores se auto-reinician si no)
 ```
 

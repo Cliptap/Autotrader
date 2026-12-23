@@ -71,13 +71,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   ~2027-01-19 (4 semanas); P8.5 y P8.5-bis carry hasta ~2027-01-20 (4 semanas);
   P6.2 forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: ninguno abierto; P10.1 (stablecoins) y P10.3
-  (VRP DVOL) rechazados, no re-tunear; política DSR por familia formalizada
-  (`docs/research-dsr.md`). Próximos hitos por calendario: P6.2 (~2027-01-04) y
-  cierres de forward P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20). Si se retoma
-  research nuevo: captura de order book/depth (data collection piloto) o
-  ficha nueva justificada; no variantes de lo rechazado.
-- **Verificación**: suite completa 438 tests passed + ruff limpio; CI workflow
+- **Próximo paso de research**: piloto de captura de order book/depth en curso
+  (P10.4, Docker `orderbook`, `docs/orderbook-capture.md`) — acumular 4-6
+  semanas y hacer análisis de viabilidad antes de ficha. P10.1 (stablecoins) y
+  P10.3 (VRP DVOL) rechazados, no re-tunear; política DSR por familia
+  formalizada (`docs/research-dsr.md`). Próximos hitos por calendario: P6.2
+  (~2027-01-04) y cierres de forward P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
+- **Verificación**: suite completa 444 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
 
@@ -283,6 +283,15 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   colectan snapshots de opciones ni se diseña paper; no re-tunear. Reporte:
   `research/reports/deribit-vrp-2026-12-23.md`. Infra: `research/vrp.py`,
   `scripts/research_vrp.py`, `scripts/fetch_deribit_dvol.py`, tests, CSV DVOL.
+- [x] **P10.4** Piloto de captura de order book (iniciado 2026-12-23):
+  `scripts/collect_orderbook.py` escucha depth10@100ms público de Binance
+  USDⓈ-M Futures para BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT y muestrea cada 5 s
+  (top 10 bids/asks + event/transaction times) en CSV gzip diario por símbolo
+  (`data/orderbook/<SYM>/<YYYY-MM-DD>.csv.gz`, un miembro gzip por fila,
+  crash-safe). Servicio Docker `orderbook` (5 servicios totales); docs
+  `docs/orderbook-capture.md`. Sin ficha de estrategia todavía: acumular 4-6
+  semanas y luego análisis de viabilidad (spreads, depth, imbalance vs
+  retornos 5s-5min, costos maker/taker) antes de ficha pre-registrada.
 
 ## P7 — Micro-capital $100
 
