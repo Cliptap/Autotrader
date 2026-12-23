@@ -53,16 +53,25 @@ offline del 2026-12-23 (`research/reports/robustness-2026-12-23.md`).
    - `carry_trader.py` es paper (`CarryPaperVenue`); no existe ejecución live
      de las dos patas (spot long + perp short), transferencias de margen,
      reconciliación con el exchange ni modo live.
-2. **Mínimos de orden y tope de posición con $100**:
-   - Carry 11 con $100: ~$7.27 por símbolo; banda de rebalanceo 5% = **$0.36**
-     por símbolo, muy por debajo del mínimo por orden de Binance (~$5). El
-     rebalanceo diario que sostiene la estrategia no se puede ejecutar fielmente.
-     Para que la banda de 5% supere ~$5 por símbolo hace falta capital operativo
-     de **~$1,500** (80%/11 × 5% × $1,500 ≈ $5.45/símbolo), más margen y buffer.
+2. **Mínimos reales de Binance y tope de posición con $100** (verificados con
+   `ccxt` el 2026-12-23):
+   - Spot: mínimo **$5** de notional por orden (DOGE $1). Perp USDT-M: **BTC $50**,
+     **ETH/BCH/LINK/LTC $20**, **SOL/BNB/ADA/DOGE/DOT/XRP $5**.
+   - Carry 11 con $100: 80%/11 = **$7.27 por símbolo**; no se puede ni abrir la
+     pata perp de BTC ($50), ETH/BCH/LINK/LTC ($20). Para abrir los 11 pares
+     haría falta ~**$688** (BTC perp $50 / 7.27%); y para que la banda de
+     rebalanceo 5% supere el mínimo del perp de BTC ($50) haría falta
+     ~**$13,750** de capital operativo (ETH/BCH/LINK/LTC ~$5,500; el resto
+     ~$1,375). El ~$1,500 que se mencionó antes alcanzaba solo para los
+     símbolos de mínimo $5, no para una ejecución fiel de los 11.
    - TSMOM combinado con $100: máximo teórico por activo en el backtest 50% del
      equity ($50) pero la regla dura de posición individual es 10% del capital
-     ($10); y la banda de rebalanceo 2% = $2, por debajo del mínimo de orden.
+     ($10); y la banda de rebalanceo 2% = $2, por debajo del mínimo spot $5.
      Con $100 el sizing queda distorsionado y no replica la estrategia testeada.
+   - Conclusión: **$100 no puede ejecutar fielmente P8.5-bis/carry 11 ni el
+     TSMOM combinado tal como fueron testeados**. $100 es viable solo con una
+     ficha nueva adaptada a micro-capital (spot-only, ≤10% por posición y
+     ejecución cuando el delta supere el mínimo de $5).
 3. **Regla dura de riesgo**: no se opera en real sin operación paper equivalente
    previa y confirmación explícita; el TSMOM paper está plano (sin señal aún) y
    el carry solo tiene posiciones abiertas en paper, sin cierres.
@@ -81,17 +90,18 @@ semana para dejar el camino operativo listo y decidir el candidato:
    - Definir credenciales live con permiso **trade only, sin retiro**; no
      activarlas hasta completar el smoke test.
 2. **Decisión de candidato y capital** (antes de cualquier orden real):
-   - **Opción carry 11**: solo tiene sentido con adaptador live de dos patas
-     probado y capital operativo de **~$1,500** para que el rebalanceo 5%
-     respete mínimos; el retorno esperado reciente es modesto (~1.5% anual
-     histórico en el último bloque) y depende del funding. No es para $100.
-   - **Opción $100**: ninguna de las dos estrategias actuales se puede ejecutar
-     fielmente con las reglas y mínimos actuales. Requiere una ficha nueva
-     específica de micro-capital (menos activos, sin rebalanceo diario, sizing
-     compatible con 10% por posición y mínimo de orden), con su backtest y trial.
-   - **Opción TSMOM combinado**: requiere adaptador live (no existe) y revisar
-     la regla de 10% por posición vs max_weight 50% del backtest; no es
-     desplegable tal cual la próxima semana.
+   - **Capital definido: $100** (micro-capital P7.1). Con ese monto, carry 11
+     no es ejecutable y TSMOM combinado no es fiel; no se sube el capital a
+     $1,500 ni a $13,750 sin decisión explícita.
+   - **Opción para $100**: diseñar y pre-registrar una **ficha nueva de
+     micro-capital** compatible con los mínimos reales: spot-only (sin perps),
+     ≤10% del capital por posición ($10), hasta 4 activos, ejecución/rebalanceo
+     solo cuando el delta supere el mínimo de $5 (no banda de 2% = $2), costos
+     reales. Backtest con simulación de mínimos y luego adaptador live.
+     Candidato natural: TSMOM/overlay simplificado sobre BTC/ETH/SOL/BNB spot.
+   - **Carry 11** queda para cuando exista adaptador live de dos patas y capital
+     operativo acorde (~$13,750 para rebalanceo fiel de todos; o una variante
+     nueva con menos símbolos/banda adaptada, pre-registrada). No para $100.
 3. **Si aun así se decide una orden real la semana próxima**: que sea un
    experimento aislado con un monto que se pueda perder por completo, después
    del smoke test sandbox, con confirmación explícita del usuario; no usar

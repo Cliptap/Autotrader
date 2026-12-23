@@ -76,8 +76,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - **Próximo paso de research/operación**: robustez offline P10.5 completada y
   plan de primera inversión en `docs/first-investment-plan.md`; decisión
   pendiente de candidato/capital + sandbox/testnet antes de cualquier orden
-  real (ver plan: carry 11 necesita ~$1,500 y adaptador live; con $100 no se
-  ejecuta fielmente; TSMOM combinado no tiene adaptador live). Piloto de
+  real (ver plan: con $100 el carry 11 no se puede abrir en BTC/ETH/BCH/LINK/LTC
+  por mínimos de perp; fiel requiere ~$13,750; TSMOM combinado no tiene
+  adaptador live; opción $100 = ficha micro-capital spot nueva). Piloto de
   order book/depth en curso (P10.4) — acumular 4-6 semanas. P10.1/P10.3
   rechazados, no re-tunear; DSR por familia (`docs/research-dsr.md`). Hitos
   sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
@@ -306,15 +307,19 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     positivo ×0.5 → +3.31% total / Sharpe 0.38; ×0.25 → −11.47%. Bloques:
     2020-22 +31.30% (Sharpe 7.25), 2022-24 +3.12%, 2024-26 +3.29% (bajo retorno
     absoluto). Sensible al nivel de funding, no a costos.
-  - Restricciones operativas: no hay adaptador live validado para variantes
-    TSMOM ni para carry de dos patas (CCXT live solo `tsmom`, sin seguimiento de
-    posiciones; MCP en sandbox). Con $100 el rebalanceo de carry (banda $0.36) y
-    TSMOM (banda $2) queda debajo del mínimo de orden (~$5); carry 11 necesita
-    ~$1,500 de capital operativo para rebalancear fielmente.
+  - Restricciones operativas (mínimos Binance verificados 2026-12-23): no hay
+    adaptador live validado para variantes TSMOM ni carry two-leg (CCXT live
+    solo `tsmom`, sin seguimiento de posiciones; MCP sandbox). Spot mínimo $5;
+    perp mínimo BTC $50, ETH/BCH/LINK/LTC $20, resto $5. Carry 11 con $100
+    ($7.27/símbolo) no puede abrir BTC/ETH/BCH/LINK/LTC; fiel con banda 5% de
+    BTC perp requiere ~$13,750 (abrir 11 pares ~$688). TSMOM combinado con $100
+    tiene banda 2% = $2 < mínimo spot $5 y choque max_weight 50% vs regla 10%
+    por posición. $100 es capital definido por el usuario (P7.1).
   - Plan 28-dic: no ejecutar dinero real el lunes; semana de sandbox/testnet,
-    implementar adaptador live + reconciliación, definir candidato/capital
-    (carry ~$1,500 o ficha nueva micro-capital $100); orden real solo con
-    confirmación explícita y smoke test previo.
+    adaptador live + reconciliación, y ficha nueva micro-capital $100
+    (spot-only, ≤10% por posición, delta mínimo $5) o carry solo con capital
+    operativo mucho mayor; orden real solo con confirmación explícita y smoke
+    test previo.
 
 ## P7 — Micro-capital $100
 
