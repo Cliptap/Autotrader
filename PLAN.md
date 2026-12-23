@@ -52,9 +52,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   ~2027-01-19 (4 semanas); P8.5 carry hasta ~2027-01-19 (4 semanas); P6.2
   forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: P9.3 continuar — ficha CSMOM entre ETFs o vol
-  target efectivo de cartera / universo multi-activo; P8.5/P4.3/P2.4 forward ya
-  en curso.
+- **Próximo paso de research**: P9.3 — CSMOM entre ETFs (señal distinta) o
+  cerrar P9.3 sin promoción; P8.5/P4.3/P2.4 forward ya en curso.
 - **Verificación**: suite completa 362 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-22
@@ -201,9 +200,14 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   - **MOP signo-de-retorno 63/126/252 mensual** (`t-e430083d`, `research/strategies/mop.py`):
     churn resuelto (1097 trades), neto +70.64% (gross +100.11%), pero Sharpe 0.37
     (<0.5) y DD 28.57% (>15%) — la señal no alcanza los gates ni en gross (0.46).
-  Reporte: `research/reports/mop-etf-monthly-2026-12-23.md`. **Próxima ficha**:
-  CSMOM entre ETFs o vol target efectivo de cartera / universo multi-activo
-  (sin re-tune de las rechazadas).
+  - **MOP mensual sobre 20 ETFs multi-activo** (`t-cfb67e32`, 6 clases de activos,
+    único cambio vs `t-e430083d`): neto +45.87% (gross +68.30%, Sharpe 0.38/0.51),
+    vol 8.61%, DD 18.03%, 1882 trades. Mejora riesgo por diversificación pero
+    sigue fallando Sharpe y DD. Reportes:
+    `research/reports/mop-etf-monthly-2026-12-23.md` y
+    `research/reports/mop-etf-multiasset-2026-12-23.md`. **Próxima ficha**:
+    CSMOM entre ETFs (señal distinta: dispersión relativa) o cerrar P9.3 sin
+    promoción; no re-tunear esta familia.
 - [ ] **P9.4** Polymarket: research de edge disponible, ejecución real fuera de
   alcance hasta diseño de custodia; no ejecutar.
 - [ ] **P9.5** Si se quiere más frecuencia, nuevas ideas (pairs, mean reversion
