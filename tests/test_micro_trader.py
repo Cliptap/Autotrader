@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from micro_trader import compute_targets, plan_orders
+from micro_trader import MicroVenue, _as_bool, compute_targets, plan_orders, read_env_file
 
 
 def test_compute_targets_caps_at_ten_dollars():
@@ -38,3 +38,35 @@ def test_plan_orders_skips_symbols_with_open_orders():
     prices = {"BTCUSDT": 100.0, "ETHUSDT": 100.0, "SOLUSDT": 100.0, "BNBUSDT": 100.0}
     orders = plan_orders({"BTCUSDT": 0.2, "ETHUSDT": 0.2}, 100.0, prices, {}, {}, open_symbols={"BTCUSDT"})
     assert [order["symbol"] for order in orders] == ["ETHUSDT"]
+
+
+def test_read_env_file_parses_quotes_and_ignores_comments(tmp_path):
+    path = tmp_path / ".env.micro_live"
+    path.write_text(
+        "# comment\nMICRO_LIVE_EXCHANGE=binance\nMICRO_LIVE_API_KEY='abc123'\nMICRO_LIVE_API_SECRET=\"s3cr3t\"\n",
+        encoding="utf-8",
+    )
+    data = read_env_file(path)
+    assert data == {
+        "MICRO_LIVE_EXCHANGE": "binance",
+        "MICRO_LIVE_API_KEY": "abc123",
+        "MICRO_LIVE_API_SECRET": "s3cr3t",
+    }
+    assert read_env_file(tmp_path / "missing") == {}
+
+
+def test_live_venue_requires_dedicated_profile(tmp_path, monkeypatch):
+    monkeypatch.setattr("micro_trader.LIVE_ENV_FILE", tmp_path / "missing")
+    try:
+        MicroVenue(arm_live=True)
+        raise AssertionError("expected RuntimeError for missing live profile")
+    except RuntimeError as exc:
+        assert "env.micro_live" in str(exc)
+
+
+def test_as_bool_accepts_ccxt_string_and_bool_values():
+    assert _as_bool(True) is True
+    assert _as_bool(False) is False
+    assert _as_bool("true") is True
+    assert _as_bool("False") is False
+    assert _as_bool(None) is None

@@ -44,6 +44,25 @@ STOP_PCT = 0.08
 TARGET_R = 2.0
 STATE_FILE = ROOT / "state" / "micro_live.json"
 LOG_FILE = ROOT / "state" / "micro_live_log.jsonl"
+LIVE_ENV_FILE = ROOT / ".env.micro_live"
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """Minimal KEY=VALUE reader for the dedicated micro-live profile."""
+    out: dict[str, str] = {}
+    if not path.is_file():
+        return out
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        raw = line.strip()
+        if not raw or raw.startswith("#") or "=" not in raw:
+            continue
+        key, _, value = raw.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        out[key] = value
+    return out
 
 
 def _iso(now: datetime | None = None) -> str:
@@ -208,22 +227,34 @@ class MicroVenue:
 
     def __init__(self, arm_live: bool = False):
         load_env()
-        self.exchange_id = env("CCXT_EXCHANGE", "binance").lower()
-        self.sandbox = env("CCXT_SANDBOX", "true").lower() == "true"
-        if not self.sandbox:
-            if not arm_live:
-                raise RuntimeError("live mode requires --arm-live")
-            if env("ALLOW_LIVE", "false").lower() != "true":
-                raise RuntimeError("ALLOW_LIVE=true required for live mode")
-            if env("DRY_RUN", "true").lower() != "false":
-                raise RuntimeError("DRY_RUN=false required for live mode")
+        self.live = bool(arm_live)
+        if self.live:
+            profile = read_env_file(LIVE_ENV_FILE)
+            if not profile:
+                raise RuntimeError(
+                    "live profile .env.micro_live no existe o está vacío; "
+                    "copiá .env.micro_live.example y cargá claves trade-only"
+                )
+            api_key = profile.get("MICRO_LIVE_API_KEY", "")
+            secret = profile.get("MICRO_LIVE_API_SECRET", "")
+            if not api_key or not secret:
+                raise RuntimeError("MICRO_LIVE_API_KEY/MICRO_LIVE_API_SECRET faltantes en .env.micro_live")
+            self.exchange_id = profile.get("MICRO_LIVE_EXCHANGE", "binance").lower()
+            self.sandbox = False
+        else:
+            self.exchange_id = env("CCXT_EXCHANGE", "binance").lower()
+            self.sandbox = env("CCXT_SANDBOX", "true").lower() == "true"
+            if not self.sandbox:
+                raise RuntimeError("modo no-live requiere CCXT_SANDBOX=true; usar --arm-live para el perfil live")
+            api_key = env("CCXT_API_KEY")
+            secret = env("CCXT_SECRET")
         import ccxt
 
         cls = getattr(ccxt, self.exchange_id)
         self.exchange = cls(
             {
-                "apiKey": env("CCXT_API_KEY"),
-                "secret": env("CCXT_SECRET"),
+                "apiKey": api_key,
+                "secret": secret,
                 "enableRateLimit": True,
                 "adjustForTimeDifference": True,
                 "timeout": int(float(env("REQUEST_TIMEOUT_SECONDS", "30")) * 1000),
@@ -447,6 +478,90 @@ def cmd_cycle(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _as_bool(value) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        if value.lower() == "true":
+            return True
+        if value.lower() == "false":
+            return False
+    return None
+
+
+def cmd_live_check(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Chequeo read-only de la cuenta live micro ($100).")
+    parser.add_argument("--out", default=str(ROOT / "state" / "micro_live_preflight.json"))
+    args = parser.parse_args(argv)
+    load_env()
+    try:
+        venue = MicroVenue(arm_live=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: no se pudo abrir perfil live: {exc}", file=sys.stderr)
+        return 2
+    balances = venue.balances()
+    prices = venue.prices()
+    open_orders = venue.open_orders()
+    raw_balance = venue.exchange.fetch_balance()
+    free_usdt = float((raw_balance.get("free") or {}).get("USDT", 0.0) or 0.0)
+    base_balances = {
+        BASE_ASSET[s]: float(balances.get(BASE_ASSET[s], 0.0)) for s in SYMBOLS
+    }
+    restrictions: dict = {}
+    try:
+        raw = venue.exchange.sapi_get_account_apirestrictions()
+        if isinstance(raw, dict):
+            restrictions = {
+                key: raw.get(key)
+                for key in (
+                    "enableReading",
+                    "enableSpotAndMarginTrading",
+                    "enableWithdrawals",
+                    "ipRestrict",
+                )
+                if key in raw
+            }
+        else:
+            restrictions = {"error": "respuesta inesperada de apiRestrictions"}
+    except Exception as exc:  # noqa: BLE001
+        restrictions = {"error": str(exc)[:240]}
+    restrictions_ok = "error" not in restrictions
+    withdrawals_disabled = (
+        _as_bool(restrictions.get("enableWithdrawals")) is False if restrictions_ok else False
+    )
+    spot_enabled = (
+        _as_bool(restrictions.get("enableSpotAndMarginTrading")) is True if restrictions_ok else False
+    )
+    checks = {
+        "clock_ok": bool(venue.clock_ok),
+        "usdt_free_ge_100": free_usdt >= 100.0,
+        "base_balances_zero": all(qty <= 1e-8 for qty in base_balances.values()),
+        "no_open_orders": len(open_orders) == 0,
+        "restrictions_readable": restrictions_ok,
+        "withdrawals_disabled": withdrawals_disabled,
+        "spot_trading_enabled": spot_enabled,
+    }
+    result = {
+        "ts": _iso(),
+        "mode": venue.mode,
+        "exchange": venue.exchange_id,
+        "clock_offset_ms": venue.clock_offset_ms,
+        "usdt_free": free_usdt,
+        "usdt_total": float(balances.get("USDT", 0.0)),
+        "base_balances": base_balances,
+        "base_values_usd": {BASE_ASSET[s]: base_balances[BASE_ASSET[s]] * prices.get(s, 0.0) for s in SYMBOLS},
+        "open_orders": len(open_orders),
+        "restrictions": restrictions,
+        "checks": checks,
+        "ok": all(checks.values()),
+    }
+    path = Path(args.out)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0 if result["ok"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Micro-capital $100 TSMOM live/sandbox adapter (P10.6).")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -455,6 +570,7 @@ def build_parser() -> argparse.ArgumentParser:
     cyc = sub.add_parser("cycle", help="Ejecutar un ciclo (requiere sandbox o --arm-live)")
     cyc.add_argument("--dry-run", action="store_true")
     cyc.add_argument("--arm-live", action="store_true")
+    sub.add_parser("live-check", help="Chequeo read-only de credenciales/cuenta live trade-only")
     return parser
 
 
@@ -475,6 +591,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.arm_live:
             cycle_args.append("--arm-live")
         return cmd_cycle(cycle_args)
+    if args.command == "live-check":
+        return cmd_live_check([])
     return 1
 
 

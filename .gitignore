@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.micro_live.example
 secrets/
 mcp/ccxt/.env
 state/

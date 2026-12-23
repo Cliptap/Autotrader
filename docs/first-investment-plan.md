@@ -113,8 +113,10 @@ semana para dejar el camino operativo listo y decidir el candidato:
       de posiciones, stops/objetivo, idempotencia (`clientOrderId`), HALT y
       reconciliación; **smoke test sandbox OK** (2026-12-23, ver
       `docs/micro-live-adapter.md`).
-- [ ] Credenciales live trade-only (sin retiro), modo live y límites por orden
-      configurados; `state/HALT` funcional y cuenta live reconciliada.
+- [ ] Credenciales live trade-only en `.env.micro_live` (template
+      `.env.micro_live.example`; lectura + spot trading, sin retiros),
+      `python micro_trader.py live-check` en verde y cuenta live reconciliada;
+      `state/HALT` funcional.
 - [ ] Operación paper equivalente registrada en el journal (regla dura): la
       señal P10.6 está plana hoy (pesos 0), así que aún no hay operación.
 - [ ] `reconcile.py`/`reconcile_carry.py` limpios y plan de riesgo registrado

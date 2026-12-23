@@ -18,20 +18,58 @@ python micro_trader.py cycle --dry-run
 # Ciclo en sandbox (ejecuta solo contra testnet con credenciales sandbox)
 python micro_trader.py cycle
 
-# Ciclo live: REQUIERE CCXT_SANDBOX=false, ALLOW_LIVE=true, DRY_RUN=false
-# y el flag explícito --arm-live. No usar sin confirmación explícita del usuario.
+# Chequeo read-only de cuenta/credenciales live trade-only (no envía órdenes)
+python micro_trader.py live-check
+
+# Ciclo live: REQUIERE .env.micro_live con claves live trade-only y --arm-live.
+# No usar sin confirmación explícita del usuario y live-check OK.
 python micro_trader.py cycle --arm-live
 
 # Smoke test de ciclo de vida de orden en testnet (crea limit, verifica, cancela)
 python scripts/smoke_micro_sandbox.py
 ```
 
+## Perfil live separado (`.env.micro_live`)
+
+Para no tocar el MCP/sandbox (`mcp/ccxt/.env`), el adaptador live usa un archivo
+propio **ignorado por git**:
+
+```bash
+cp .env.micro_live.example .env.micro_live
+# Editar .env.micro_live y cargar:
+#   MICRO_LIVE_API_KEY=...
+#   MICRO_LIVE_API_SECRET=...
+#   MICRO_LIVE_EXCHANGE=binance
+```
+
+Crear la API key en Binance con permisos **trade-only**:
+
+- [x] Enable Reading
+- [x] Enable Spot & Margin Trading
+- [ ] **NO** habilitar Withdrawals (retiros)
+- Opcional recomendado: restringir por IP (whitelist).
+
+Nunca commitear `.env.micro_live` ni pegar las claves en el chat. El template
+`.env.micro_live.example` no contiene secretos.
+
+`python micro_trader.py live-check` es **read-only** (no crea órdenes) y valida:
+
+- conexión al exchange live y clock drift ≤ 5000 ms;
+- USDT libre ≥ **$100**;
+- saldos base BTC/ETH/SOL/BNB en cero (cuenta limpia; si hay dust, la
+  reconciliación posterior aborta el ciclo);
+- sin órdenes abiertas;
+- restricciones de la API legibles: **Withdrawals deshabilitado** y Spot Trading
+  habilitado;
+- guarda el resultado en `state/micro_live_preflight.json`.
+
 ## Seguridad
 
-- **Modo por defecto sandbox**: `CCXT_SANDBOX=true` redirige a Binance Spot
-  testnet (`testnet.binance.vision`); no toca dinero real.
-- **Live bloqueado por defecto**: sin `CCXT_SANDBOX=false` + `ALLOW_LIVE=true` +
-  `DRY_RUN=false` + `--arm-live` el adaptador ni siquiera arma el exchange live.
+- **Modo por defecto sandbox**: sin `--arm-live` usa las credenciales testnet de
+  `mcp/ccxt/.env` con `CCXT_SANDBOX=true` (Binance Spot testnet
+  `testnet.binance.vision`); no toca dinero real.
+- **Live separado**: `--arm-live` selecciona el perfil `.env.micro_live`. Si el
+  archivo no existe o faltan claves, aborta; no usa las claves sandbox.
 - **HALT**: `state/HALT` o `TRADING_HALTED=true` bloquea nuevas compras
   (`MicroVenue.create_market_order/create_limit_order`); las ventas siguen
   permitidas.
@@ -66,10 +104,10 @@ distintos de cero frente al estado local vacío (reconciliación funcionando).
 
 ## Antes de la primera orden real
 
-- [ ] Cuenta live de Binance con ~$100 USDT y **sin** saldos BTC/ETH/SOL/BNB
-      (o inicializar `state/micro_live.json` reconciliado con ellos).
-- [ ] Credenciales live trade-only (sin retiro) y `--arm-live` explícito.
+- [ ] Cuenta live de Binance con ≥$100 USDT y **sin** saldos BTC/ETH/SOL/BNB.
+- [ ] `.env.micro_live` creado desde `.env.micro_live.example` con API key
+      trade-only (reading + spot trading, withdrawals deshabilitado).
+- [ ] `python micro_trader.py live-check` en verde (`state/micro_live_preflight.json`).
 - [ ] Señal P10.6 activa y **operación paper equivalente registrada** en el
       journal (regla dura).
-- [ ] Confirmación explícita del usuario para la orden concreta.
-- [ ] Smoke test sandbox re-ejecutado con el saldo/estado de la cuenta live listo.
+- [ ] Confirmación explícita del usuario para la orden concreta (`--arm-live`).

@@ -77,14 +77,17 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   micro-capital spot: $100→$117.77, Sharpe 0.89, DD 4.10%, DSR 0.989);
   **adaptador live spot-only implementado y smoke test sandbox OK 2026-12-23**
   (`micro_trader.py`, `scripts/smoke_micro_sandbox.py`,
-  `docs/micro-live-adapter.md`). Señal actual plana (pesos 0); falta señal +
-  operación paper equivalente, credenciales live trade-only, cuenta reconciliada
-  y confirmación explícita antes de cualquier orden real. Carry 11 sigue en
+  `docs/micro-live-adapter.md`). Perfil live separado `.env.micro_live`
+  (template `.env.micro_live.example`, ignorado) + `micro_trader.py live-check`
+  read-only (USDT ≥$100, saldos base 0, sin órdenes, withdrawals off, spot on,
+  clock). Señal actual plana (pesos 0); falta cargar claves live trade-only y
+  correr live-check, señal + operación paper equivalente, cuenta reconciliada y
+  confirmación explícita antes de cualquier orden real. Carry 11 sigue en
   paper (no ejecutable con $100). Piloto de order book/depth en curso (P10.4).
   P10.1/P10.3 rechazados, no re-tunear; DSR por familia. Hitos sugeridos no
   bloqueantes: P6.2 (~2027-01-04) y revisiones de forward P4.3/P2.4/P8.5/
   P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 454 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 457 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
 
@@ -342,8 +345,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 - [ ] **P7.1** Primera inversión live con caps estrictos (micro-capital $100):
   candidato P10.6 `t-72751d24` (TSMOM combinado micro spot; +17.77%, Sharpe 0.89,
   DD 4.10%, DSR 0.989). Adaptador live spot-only + smoke test sandbox **OK**
-  (`micro_trader.py`, `docs/micro-live-adapter.md`). Falta: señal P10.6 activa
-  (hoy plana) y operación paper equivalente, credenciales live trade-only,
-  cuenta reconciliada y confirmación explícita del usuario; controles duros de
-  riesgo (2% por operación, stop, DD 10%, reconciliación) siguen. Sin mínimo de
+  (`micro_trader.py`, `docs/micro-live-adapter.md`). Perfil live separado
+  `.env.micro_live` (template `.env.micro_live.example`) + `live-check`
+  read-only listo. Falta: cargar claves live trade-only y pasar live-check,
+  señal P10.6 activa (hoy plana) y operación paper equivalente, cuenta
+  reconciliada y confirmación explícita del usuario; controles duros de riesgo
+  (2% por operación, stop, DD 10%, reconciliación) siguen. Sin mínimo de
   semanas en paper (recomendación).
