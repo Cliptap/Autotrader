@@ -1,0 +1,112 @@
+# Plan de primera inversión (micro-capital) — 2026-12-23
+
+Objetivo: primera exposición real pequeña, con foco en **validación operativa**
+(más que en retorno), respetando los controles duros de riesgo.
+Fecha objetivo: semana del **28-dic-2026**. Este plan se apoya en la robustez
+offline del 2026-12-23 (`research/reports/robustness-2026-12-23.md`).
+
+## 1. Resultados de robustez offline (resumen)
+
+### TSMOM combinado (overlay + filtro funding; 4 símbolos 1d; 2020-09-22→2026-12-20)
+
+| Prueba | Retorno total | Sharpe | Max DD |
+| --- | ---: | ---: | ---: |
+| Base | +40.50% | 1.24 | 3.82% |
+| Costos x2 | +24.85% | 0.82 | 4.94% |
+| Costos x3 | +10.94% | 0.40 | 8.86% |
+
+- Años: 2021 +12.70% (Sharpe 2.28), 2022 −2.18% (−0.64), 2023 +14.74% (2.26),
+  2024 +8.22% (1.81), 2025 +2.65% (0.68), 2026 −1.75% (−0.56).
+- TSMOM baseline (solo para comparar): base Sharpe 1.03; costos x2 → 0.70;
+  costos x3 → 0.36.
+- Lectura: el edge existe y el DD es bajo, pero **es sensible a fricción**
+  (825 fills) y los dos últimos años son flojos/negativos. El retorno neto cae
+  fuerte si el fee/slippage real es 2-3× el supuesto.
+
+### Carry rebalanceado 11 perpetuos (gross 80%/11; 2020-09-22→2026-11-30)
+
+| Prueba | Retorno total | Sharpe | Max DD | Margin calls |
+| --- | ---: | ---: | ---: | ---: |
+| Base | +40.67% | 3.32 | 6.41% | 0 |
+| Costos x2 | +30.39% | 2.57 | 7.53% | 0 |
+| Costos x3 | +20.86% | 1.82 | 8.96% | 0 |
+| Funding positivo ×0.5 | +3.31% | 0.38 | 8.83% | 0 |
+| Funding positivo ×0.25 | −11.47% | −1.47 | 13.68% | 0 |
+
+- Bloques: 2020-09→2022-09 **+31.30%** (Sharpe 7.25); 2022-09→2024-09 +3.12%
+  (0.73); 2024-09→2026-11 +3.29% (3.39, vol 0.44%).
+- Sensibilidad a inicio (mismo fin): 2020-10-15 +41.0% (3.37); 2021-01-01
+  +37.2% (3.25); 2021-03-01 +23.6% (2.48). No es artefacto de una fecha, pero
+  el gran retorno histórico viene de 2020-2022.
+- Lectura: **resiliente a costos**, pero el retorno depende críticamente del
+  nivel de funding positivo. En los últimos ~2 años el retorno absoluto es
+  chico (~1.5% anual) con volatilidad muy baja; con funding positivo a la mitad
+  el edge casi desaparece (Sharpe 0.38).
+
+## 2. Restricciones operativas para la próxima semana
+
+1. **No hay adaptador live validado** para ninguna de las dos variantes:
+   - `trader.py --venue ccxt` solo acepta `--strategy tsmom` (no overlay/
+     funding/combined). `CcxtVenue` tampoco hace seguimiento de posiciones
+     (devuelve `{}`), por lo que el ciclo de stops/rebalanceo live no está
+     probado end-to-end; el MCP CCXT hoy está en modo sandbox.
+   - `carry_trader.py` es paper (`CarryPaperVenue`); no existe ejecución live
+     de las dos patas (spot long + perp short), transferencias de margen,
+     reconciliación con el exchange ni modo live.
+2. **Mínimos de orden y tope de posición con $100**:
+   - Carry 11 con $100: ~$7.27 por símbolo; banda de rebalanceo 5% = **$0.36**
+     por símbolo, muy por debajo del mínimo por orden de Binance (~$5). El
+     rebalanceo diario que sostiene la estrategia no se puede ejecutar fielmente.
+     Para que la banda de 5% supere ~$5 por símbolo hace falta capital operativo
+     de **~$1,500** (80%/11 × 5% × $1,500 ≈ $5.45/símbolo), más margen y buffer.
+   - TSMOM combinado con $100: máximo teórico por activo en el backtest 50% del
+     equity ($50) pero la regla dura de posición individual es 10% del capital
+     ($10); y la banda de rebalanceo 2% = $2, por debajo del mínimo de orden.
+     Con $100 el sizing queda distorsionado y no replica la estrategia testeada.
+3. **Regla dura de riesgo**: no se opera en real sin operación paper equivalente
+   previa y confirmación explícita; el TSMOM paper está plano (sin señal aún) y
+   el carry solo tiene posiciones abiertas en paper, sin cierres.
+
+## 3. Plan recomendado para la semana del 28-dic
+
+**No ejecutar dinero real el lunes con la infraestructura actual.** Usar la
+semana para dejar el camino operativo listo y decidir el candidato:
+
+1. **28-31 dic — sandbox/testnet (sin dinero real)**:
+   - Probar ejecución de órdenes limit y reconciliación de posiciones con CCXT
+     sandbox; si se elige carry, practicar las dos patas y el cálculo de margen
+     en cuenta testnet.
+   - Implementar seguimiento de posiciones reales en el adaptador live
+     (posiciones, stops, idempotencia, `client_order_id`, reconcile).
+   - Definir credenciales live con permiso **trade only, sin retiro**; no
+     activarlas hasta completar el smoke test.
+2. **Decisión de candidato y capital** (antes de cualquier orden real):
+   - **Opción carry 11**: solo tiene sentido con adaptador live de dos patas
+     probado y capital operativo de **~$1,500** para que el rebalanceo 5%
+     respete mínimos; el retorno esperado reciente es modesto (~1.5% anual
+     histórico en el último bloque) y depende del funding. No es para $100.
+   - **Opción $100**: ninguna de las dos estrategias actuales se puede ejecutar
+     fielmente con las reglas y mínimos actuales. Requiere una ficha nueva
+     específica de micro-capital (menos activos, sin rebalanceo diario, sizing
+     compatible con 10% por posición y mínimo de orden), con su backtest y trial.
+   - **Opción TSMOM combinado**: requiere adaptador live (no existe) y revisar
+     la regla de 10% por posición vs max_weight 50% del backtest; no es
+     desplegable tal cual la próxima semana.
+3. **Si aun así se decide una orden real la semana próxima**: que sea un
+   experimento aislado con un monto que se pueda perder por completo, después
+   del smoke test sandbox, con confirmación explícita del usuario; no usar
+   fondos destinados a rendimiento ni escalar. El sistema actual no debe
+   ejecutar automáticamente: primero hay que cerrar la brecha de ejecución
+   live y acordar el monto/estrategia.
+
+## 4. Checklist antes de la primera orden real
+
+- [ ] Estrategia elegida y monto máximo a arriesgar definidos por el usuario.
+- [ ] Adaptador live con seguimiento de posiciones, stops, idempotencia y
+      reconciliación implementado y probado en sandbox/testnet.
+- [ ] Credenciales live trade-only (sin retiro), modo live y límites por orden
+      configurados; `state/HALT` funcional.
+- [ ] Operación paper equivalente registrada en el journal (regla dura).
+- [ ] `reconcile.py`/`reconcile_carry.py` limpios y plan de riesgo registrado
+      en `risk_engine.py`.
+- [ ] Confirmación explícita del usuario para esa orden concreta.

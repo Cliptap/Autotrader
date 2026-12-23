@@ -73,14 +73,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `stored_at` real, requisito de datos). P7.1: primera inversión live con
   micro-capital $100 sujeta a evidencia y confirmación explícita (sin mínimo
   de semanas en paper; criterios de promoción como guía).
-- **Próximo paso de research**: piloto de captura de order book/depth en curso
-  (P10.4, Docker `orderbook`, `docs/orderbook-capture.md`) — acumular 4-6
-  semanas y hacer análisis de viabilidad antes de ficha. P10.1 (stablecoins) y
-  P10.3 (VRP DVOL) rechazados, no re-tunear; política DSR por familia
-  formalizada (`docs/research-dsr.md`). Hitos sugeridos (no bloqueantes): P6.2
-  (~2027-01-04, cuando haya datos) y revisiones de forward P4.3/P2.4/P8.5/
-  P8.5-bis (~2027-01-18/20); la evidencia manda, sin mínimo de semanas en paper.
-- **Verificación**: suite completa 444 tests passed + ruff limpio; CI workflow
+- **Próximo paso de research/operación**: robustez offline P10.5 completada y
+  plan de primera inversión en `docs/first-investment-plan.md`; decisión
+  pendiente de candidato/capital + sandbox/testnet antes de cualquier orden
+  real (ver plan: carry 11 necesita ~$1,500 y adaptador live; con $100 no se
+  ejecuta fielmente; TSMOM combinado no tiene adaptador live). Piloto de
+  order book/depth en curso (P10.4) — acumular 4-6 semanas. P10.1/P10.3
+  rechazados, no re-tunear; DSR por familia (`docs/research-dsr.md`). Hitos
+  sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
+  P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
+- **Verificación**: suite completa 445 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
 
@@ -295,6 +297,24 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `docs/orderbook-capture.md`. Sin ficha de estrategia todavía: acumular 4-6
   semanas y luego análisis de viabilidad (spreads, depth, imbalance vs
   retornos 5s-5min, costos maker/taker) antes de ficha pre-registrada.
+- [x] **P10.5** Robustez offline de candidatos + plan de primera inversión
+  (`docs/first-investment-plan.md`, `scripts/robustness_checks.py`,
+  `research/reports/robustness-2026-12-23.md`):
+  - TSMOM combinado: base Sharpe 1.24/DD 3.82%; costos x2 → 0.82, x3 → 0.40;
+    años 2022 y 2026 negativos (Sharpe −0.64 y −0.56). Sensible a fricción.
+  - Carry 11: costos x2 → Sharpe 2.57, x3 → 1.82, 0 margin calls; funding
+    positivo ×0.5 → +3.31% total / Sharpe 0.38; ×0.25 → −11.47%. Bloques:
+    2020-22 +31.30% (Sharpe 7.25), 2022-24 +3.12%, 2024-26 +3.29% (bajo retorno
+    absoluto). Sensible al nivel de funding, no a costos.
+  - Restricciones operativas: no hay adaptador live validado para variantes
+    TSMOM ni para carry de dos patas (CCXT live solo `tsmom`, sin seguimiento de
+    posiciones; MCP en sandbox). Con $100 el rebalanceo de carry (banda $0.36) y
+    TSMOM (banda $2) queda debajo del mínimo de orden (~$5); carry 11 necesita
+    ~$1,500 de capital operativo para rebalancear fielmente.
+  - Plan 28-dic: no ejecutar dinero real el lunes; semana de sandbox/testnet,
+    implementar adaptador live + reconciliación, definir candidato/capital
+    (carry ~$1,500 o ficha nueva micro-capital $100); orden real solo con
+    confirmación explícita y smoke test previo.
 
 ## P7 — Micro-capital $100
 
