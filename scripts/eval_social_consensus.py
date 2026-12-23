@@ -50,7 +50,7 @@ def _summarize(result, periods_per_year: float, stats: dict) -> dict:
         len(returns),
         skewness(returns),
         kurtosis(returns),
-        trials=max(stats["n"], 1),
+        trials=max(stats["n"] + 1, 1),
         trial_sr_variance=stats["sharpe_variance"],
     )
     buys = sum(1 for trade in result.trades if trade.side == "buy")
@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     spy_bars = [bar for bar in loaded["SPY"] if _date_of_ms(bar.timestamp) >= start]
 
-    stats = trial_stats()
+    stats = trial_stats(family="social_consensus")
     periods_per_year = 252.0
     config = Config(
         initial_cash=args.cash,
@@ -206,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
         "signals": {"days": signal_days, "ticker_days": ticker_days},
         "strategy": strategy_summary,
         "benchmark": {"symbol": "SPY", **benchmark_summary},
+        "family": "social_consensus",
         "trials_before": stats["n"],
     }
 
@@ -247,6 +248,7 @@ def main(argv: list[str] | None = None) -> int:
             },
             verdict=args.verdict,
             notes=args.notes,
+            family="social_consensus",
         )
         payload["trial_id"] = entry["id"]
 

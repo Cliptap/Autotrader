@@ -121,6 +121,71 @@ def test_trial_registry_missing_file(tmp_path):
     assert rt.trial_stats(tmp_path / "nope.jsonl")["n"] == 0
 
 
+def test_family_inference_groups_comparable_searches():
+    assert rt.infer_family("tsmom", "1d", market="spot") == "tsmom_crypto_1d"
+    assert rt.infer_family("tsmom_overlay", "1d", market="spot") == "tsmom_crypto_1d"
+    assert rt.infer_family("tsmom", "1h", market="spot") == "tsmom_crypto_1h"
+    assert rt.infer_family("tsmom", "1d", market="stocks") == "tsmom_stocks_1d"
+    assert rt.infer_family("mop", "1d", market="stocks") == "mop_stocks_1d"
+    assert rt.infer_family("meanrev", "5m", market="spot") == "meanrev_crypto_5m"
+    assert rt.infer_family("funding_carry_rebalanced", "1d") == "funding_carry_crypto_1d"
+    assert rt.infer_family("stablecoin_flow", "1d", market="spot") == "stablecoin_flow_crypto_1d"
+    assert (
+        rt.infer_family(None, "1d", source="alpha_bazaar+yahoo", hypothesis="P6.1: ...")
+        == "social_consensus"
+    )
+
+
+def test_trial_stats_filters_by_family_and_counts_valid_sharpes_only(tmp_path):
+    path = tmp_path / "trials.jsonl"
+    rt.record_trial(
+        "tsmom crypto 1",
+        {"strategy": "tsmom"},
+        {"interval": "1d", "market": "spot"},
+        {"sharpe_per_period": 0.05},
+        "pending",
+        path=path,
+    )
+    rt.record_trial(
+        "tsmom crypto 2",
+        {"strategy": "tsmom_overlay"},
+        {"interval": "1d", "market": "spot"},
+        {"sharpe_per_period": 0.07},
+        "pending",
+        path=path,
+    )
+    rt.record_trial(
+        "tsmom stocks",
+        {"strategy": "tsmom"},
+        {"interval": "1d", "market": "stocks"},
+        {"sharpe_per_period": -0.10},
+        "reject",
+        path=path,
+    )
+    rt.record_trial(
+        "carry without result",
+        {"strategy": "funding_carry_rebalanced"},
+        {"interval": "1d"},
+        {"sharpe_per_period": None},
+        "pending",
+        path=path,
+    )
+    assert [trial["family"] for trial in rt.read_trials(path)] == [
+        "tsmom_crypto_1d",
+        "tsmom_crypto_1d",
+        "tsmom_stocks_1d",
+        "funding_carry_crypto_1d",
+    ]
+    crypto = rt.trial_stats(path, family="tsmom_crypto_1d")
+    assert crypto["n"] == 2
+    assert crypto["records"] == 2
+    assert crypto["sharpe_variance"] == pytest.approx(0.0002)
+    stocks = rt.trial_stats(path, family="tsmom_stocks_1d")
+    assert stocks["n"] == 1 and stocks["sharpe_variance"] == 0.0
+    no_sharpe = rt.trial_stats(path, family="funding_carry_crypto_1d")
+    assert no_sharpe["n"] == 0 and no_sharpe["records"] == 1
+
+
 def test_load_funding_csv(tmp_path):
     path = tmp_path / "BTCUSDT.csv"
     path.write_text(

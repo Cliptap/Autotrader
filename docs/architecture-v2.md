@@ -102,7 +102,8 @@ Reglas de la capa:
   futuros.
 - **Métricas**: retorno anualizado, Sharpe, Sortino, max drawdown, Calmar,
   turnover, exposición media, hit rate, R medio.
-- **Deflated Sharpe Ratio** con el conteo de trials del registro.
+- **Deflated Sharpe Ratio** con el conteo de trials de la familia de búsqueda
+  (ver `docs/research-dsr.md`; el registro global es diagnóstico).
 - **PBO** por CSCV (combinatorial symmetric cross-validation) cuando haya
   múltiples configuraciones.
 - **Por régimen**: bull / bear / lateral y alta / baja volatilidad.
@@ -125,8 +126,10 @@ Reglas de la capa:
 }
 ```
 
-El DSR se calcula con la varianza de los Sharpe de todos los trials y `N` igual
-al número de configuraciones distintas. Sin registro, no hay DSR honesto.
+El DSR se calcula con la varianza de los Sharpe por período y `N` de los trials
+de la **misma familia de búsqueda** (tema/activo/intervalo; ver
+`docs/research-dsr.md`). El registro completo se reporta como diagnóstico.
+Sin registro, no hay DSR honesto.
 
 ### 4.3 Estrategias (en orden de prioridad)
 

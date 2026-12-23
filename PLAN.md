@@ -44,8 +44,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     repartido 80%/11; diversifica funding de alts y corta la cola a la mitad.
   - Flujos de stablecoins risk-on BTC/ETH `t-a67ad684` (P10.1): **rechazado**
     (+165.54% neto, Sharpe 0.90 vs BTC 0.75, DD 22.50% vs 76.63%, 449 trades;
-    falla DD <15% y DSR 0.000 con n=52). Señal con valor de riesgo pero no pasa
-    gates; no re-tunear.
+    falla DD <15% y DSR global 0.000 con n=52; con política P10.2 su DSR
+    familia sería 0.990, pero sigue rechazado por DD 22.50%). Señal con valor
+    de riesgo pero no pasa gates; no re-tunear.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -66,13 +67,12 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   ~2027-01-19 (4 semanas); P8.5 y P8.5-bis carry hasta ~2027-01-20 (4 semanas);
   P6.2 forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: revisar la política del DSR por familia (el
-  registro global de 52 trials hace casi inalcanzable el gate para señales
-  nuevas) y, si se mantiene, evaluar el frente de volatilidad con Deribit
-  (`deribit.py`) como próxima ficha; P10.1 no se re-tunea. Próximos hitos por
-  calendario: P6.2 (~2027-01-04) y cierres de forward P4.3/P2.4/P8.5/P8.5-bis
-  (~2027-01-18/20).
-- **Verificación**: suite completa 427 tests passed + ruff limpio; CI workflow
+- **Próximo paso de research**: política DSR por familia formalizada
+  (`docs/research-dsr.md`); próximo candidato a evaluar: frente de volatilidad
+  con Deribit (`deribit.py`, `docs/deribit.md`) bajo ficha pre-registrada;
+  P10.1 no se re-tunea. Próximos hitos por calendario: P6.2 (~2027-01-04) y
+  cierres de forward P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
+- **Verificación**: suite completa 430 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
 
@@ -257,6 +257,17 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   pendiente revisar la política de DSR por familia (el registro global eleva
   SR0 con la familia carry). Infra: `research/strategies/stablecoin_flow.py`,
   `--strategy stablecoin_flow` + `--stablecoin-file`, `scripts/fetch_onchain_history.py`.
+- [x] **P10.2** Política **DSR por familia de búsqueda** formalizada
+  (`docs/research-dsr.md`): el DSR se deflacta con `N` y varianza de los trials
+  previos de la misma familia (tema/activo/intervalo/fuente) + candidato; el
+  registro global queda como diagnóstico. Implementado en `research/trials.py`
+  (`infer_family`, `family_of`, `trial_stats(family=)`, `family` guardado por
+  trial), `research_backtest.py` (`--family`, `dsr_accounting`),
+  `research/sweep.py`/`research_sweep.py` y `eval_social_consensus.py`.
+  Auditoría 2026-12-23: la familia TSMOM 1d son 26 trials (var 0.000213),
+  carry 5 (0.005214), meanrev 1h 10; bajo la política P10.1 tendría DSR
+  familia 0.990 (vs global 8.8e-6) pero sigue rechazado por DD 22.5%; ningún
+  veredicto previo cambia. 430 tests pasan.
 
 ## P7 — Micro-capital $100
 

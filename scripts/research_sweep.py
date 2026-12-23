@@ -37,7 +37,7 @@ from research.sweep import (  # noqa: E402
     render_sweep_markdown,
     run_sweep,
 )
-from research.trials import record_trial  # noqa: E402
+from research.trials import infer_family, record_trial  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -130,6 +130,9 @@ def main(argv: list[str] | None = None) -> int:
 
     periods = backtest_cli.PERIODS_PER_YEAR[args.interval]
     trial_path = Path(args.trials_path) if args.trials_path else None
+    sweep_family = args.family or infer_family(
+        args.strategy, interval=args.interval, market=args.market
+    )
     try:
         sweep_result = run_sweep(
             series,
@@ -139,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
             blocks=args.blocks,
             trial_path=trial_path,
             params_by_name=params_by_name,
+            family=sweep_family,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -166,7 +170,12 @@ def main(argv: list[str] | None = None) -> int:
                     **entry["params"],
                 },
                 data={
-                    "source": "binance_vision",
+                    "source": {
+                        "spot": "binance_vision",
+                        "futures": "binance_vision_um",
+                        "stocks": "yahoo_finance",
+                    }.get(args.market, args.market),
+                    "market": args.market,
                     "symbols": symbols,
                     "interval": args.interval,
                     "bars": sweep_result["bars"],
@@ -186,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
                 verdict=args.verdict,
                 notes=args.notes,
                 path=trial_path,
+                family=sweep_family,
             )
 
     if args.out:
@@ -207,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
         "strategy": args.strategy,
         "symbols": symbols,
         "interval": args.interval,
+        "family": sweep_family,
         **sweep_result,
     }
 

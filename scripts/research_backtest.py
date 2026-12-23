@@ -32,7 +32,7 @@ from research.metrics import (  # noqa: E402
     skewness,
 )
 from research.reporting import write_equity_csv, write_equity_png  # noqa: E402
-from research.trials import record_trial, trial_stats  # noqa: E402
+from research.trials import infer_family, record_trial, trial_stats  # noqa: E402
 
 PERIODS_PER_YEAR = {"5m": 105_120.0, "1h": 8760.0, "1d": 365.0}
 
@@ -400,6 +400,11 @@ def add_strategy_arguments(parser: argparse.ArgumentParser) -> None:
 
 def add_output_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--family",
+        default=None,
+        help="familia de búsqueda para el DSR (default: inferida de estrategia/mercado/intervalo)",
+    )
     parser.add_argument("--record", action="store_true", help="registrar el trial")
     parser.add_argument("--verdict", default="pending")
     parser.add_argument("--notes", default="")
@@ -458,13 +463,18 @@ def main(argv: list[str] | None = None) -> int:
     returns = returns_from_equity(result.equity)
     sr = sharpe_per_period(returns) or 0.0
     trial_path = Path(args.trials_path) if args.trials_path else None
-    stats = trial_stats(trial_path)
+    trial_family = args.family or infer_family(
+        args.strategy, interval=args.interval, market=args.market
+    )
+    stats = trial_stats(trial_path, family=trial_family)
+    global_stats = trial_stats(trial_path)
+    family_trials_total = stats["n"] + 1
     dsr = deflated_sharpe(
         sr,
         len(returns),
         skewness(returns),
         kurtosis(returns),
-        trials=max(stats["n"], 1),
+        trials=max(family_trials_total, 1),
         trial_sr_variance=stats["sharpe_variance"],
     )
 
@@ -531,8 +541,17 @@ def main(argv: list[str] | None = None) -> int:
         "bars": len(result.timeline),
         "trades": len(result.trades),
         "metrics": metrics,
+        "family": trial_family,
         "deflated_sharpe": dsr,
-        "trials": stats["n"],
+        "trials": family_trials_total,
+        "dsr_accounting": {
+            "family": trial_family,
+            "family_trials_before": stats["n"],
+            "family_trials_total": family_trials_total,
+            "family_records": stats["records"],
+            "family_sharpe_variance": stats["sharpe_variance"],
+            "global_trials_before": global_stats["n"],
+        },
         "regimes": regimes,
         "benchmark": benchmark_payload,
     }
@@ -545,6 +564,10 @@ def main(argv: list[str] | None = None) -> int:
             "sharpe_annual": metrics.get("sharpe"),
             "max_drawdown": metrics.get("max_drawdown"),
             "dsr": dsr["dsr"],
+            "family": trial_family,
+            "family_trials_total": family_trials_total,
+            "family_sharpe_variance": stats["sharpe_variance"],
+            "global_trials_before": global_stats["n"],
             "n_obs": len(returns),
             "skew": skewness(returns),
             "kurt": kurtosis(returns),
@@ -610,6 +633,7 @@ def main(argv: list[str] | None = None) -> int:
             verdict=args.verdict,
             notes=args.notes,
             path=trial_path,
+            family=trial_family,
         )
 
     if args.json:
@@ -624,7 +648,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  Sharpe             {metrics['sharpe'] if metrics['sharpe'] is None else round(metrics['sharpe'], 2)}")
     print(f"  max drawdown       {metrics['max_drawdown'] * 100:.2f}%")
     print(f"  trades             {len(result.trades)}")
-    print(f"  DSR (n={max(stats['n'], 1)})     {dsr['dsr']:.3f}  (SR0 {dsr['sr0']:.4f} por período)")
+    print(
+        f"  DSR familia {trial_family} (N={family_trials_total}, global N={global_stats['n']}) "
+        f"{dsr['dsr']:.3f}  (SR0 {dsr['sr0']:.4f} por período)"
+    )
     if benchmark_payload is not None:
         bench_metrics = benchmark_payload["metrics"]
         print(

@@ -262,6 +262,46 @@ def test_dsr_trial_accounting_combines_registry_and_sweep(tmp_path):
     assert len(read_trials(trials_path)) == 2
 
 
+def test_sweep_family_uses_only_registry_trials_from_that_family(tmp_path):
+    trials_path = tmp_path / "trials.jsonl"
+    record_trial(
+        "tsmom crypto prior",
+        {"strategy": "tsmom"},
+        {"interval": "1d", "market": "spot"},
+        {"sharpe_per_period": 0.05},
+        "pending",
+        path=trials_path,
+    )
+    record_trial(
+        "carry prior (other family)",
+        {"strategy": "funding_carry_rebalanced"},
+        {"interval": "1d"},
+        {"sharpe_per_period": 0.17},
+        "candidate",
+        path=trials_path,
+    )
+    series = make_series(120)
+    strategies = {"good": hold("AAA", 0.5), "bad": hold("BBB", 0.5)}
+    result = run_sweep(
+        series,
+        strategies,
+        config=Config(fee_rate=0.0, slippage=0.0, max_weight=1.0),
+        blocks=4,
+        trial_path=trials_path,
+        family="tsmom_crypto_1d",
+    )
+    accounting = result["trial_accounting"]
+    assert accounting["family"] == "tsmom_crypto_1d"
+    assert accounting["registry_trials"] == 1
+    assert accounting["total_trials"] == 3
+    sweep_sharpes = [
+        entry["sharpe_per_period"]
+        for entry in result["configs"]
+        if entry["sharpe_per_period"] is not None
+    ]
+    assert accounting["sharpe_variance"] == pytest.approx(variance([0.05] + sweep_sharpes))
+
+
 # ─── markdown report ──────────────────────────────────
 def test_render_sweep_markdown_contains_metrics_pbo_and_accounting(tmp_path):
     series = make_series(120)

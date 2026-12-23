@@ -196,10 +196,11 @@ año) no puede llegar a 50 trades en 4 semanas. Para ese caso:
 | --- | --- |
 | Operaciones cerradas | ≥ 20 |
 | Días con actividad (forward) | ≥ 28 |
-| DSR del backtest walk-forward (con N trials) | ≥ 0.95 |
+| DSR del backtest walk-forward (N de la familia) | ≥ 0.95 |
 | Win rate, profit factor, Sharpe, drawdown | iguales al perfil estándar |
 
-El DSR se toma del reporte de research con el conteo de trials registrado.
+El DSR se toma del reporte de research con el conteo de trials de la familia
+(ver [`docs/research-dsr.md`](research-dsr.md)).
 Uso: `python scripts/metrics.py report --profile lowfreq --dsr <valor>`.
 
 ## Reglas de degradación

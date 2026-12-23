@@ -11,11 +11,13 @@ Trial accounting for DSR
 per-period trial Sharpe ratios. A sweep is itself a family of trials, so every
 configuration is deflated with:
 
-* ``trials = registry entries + number of sweep configs``
-* ``trial_sr_variance = sample variance`` of the per-period Sharpe ratios of all
-  registry trials that store ``result.sharpe_per_period`` plus every sweep
-  config that produced a finite Sharpe ratio.
+* ``trials = family registry entries + number of sweep configs``
+* ``trial_sr_variance = sample variance`` of the per-period Sharpe ratios of the
+  matching registry trials that store ``result.sharpe_per_period`` plus every
+  sweep config that produced a finite Sharpe ratio.
 
+With ``family=None`` the whole registry is used for backwards compatibility;
+callers should pass the search-family key from ``research.trials.infer_family``.
 The registry is read from ``trial_path`` (``research/trials.jsonl`` by default)
 and is never written by this module.
 """
@@ -287,6 +289,7 @@ def run_sweep(
     blocks: int = 8,
     trial_path: str | Path | None = None,
     params_by_name: Mapping[str, Mapping[str, Any]] | None = None,
+    family: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate several strategies on one aligned price series.
 
@@ -330,7 +333,9 @@ def run_sweep(
             }
         )
 
-    registry = trial_stats(Path(trial_path) if trial_path is not None else None)
+    registry = trial_stats(
+        Path(trial_path) if trial_path is not None else None, family=family
+    )
     registry_sharpes = [float(value) for value in registry.get("sharpes", [])]
     all_sharpes = registry_sharpes + sweep_sharpes
     sharpe_variance = variance(all_sharpes) if len(all_sharpes) > 1 else 0.0
@@ -378,6 +383,7 @@ def run_sweep(
         "pbo": pbo_result,
         "best": best_name,
         "trial_accounting": {
+            "family": family,
             "registry_trials": registry_trials,
             "sweep_configs": sweep_configs,
             "total_trials": total_trials,

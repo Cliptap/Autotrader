@@ -150,9 +150,11 @@ python scripts/research_sweep.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT \
 
 Formatos de grilla: `--param key=v1,v2\|v3,v4` (para valores con coma, como
 lookbacks, usar `\|` entre alternativas) o `--grid-json '{"key":[v1,v2]}'`.
-El DSR de cada configuración usa `trials = trials del registro + configs de la
-grilla` y la varianza combinada de Sharpe por período; documentado en
-`research/sweep.py`.
+El DSR de cada configuración se deflacta **por familia de búsqueda** (`--family`
+o inferida de estrategia/mercado/intervalo): `trials = trials previos de la
+familia + configs de la grilla` y varianza de Sharpe por período de la familia;
+documentado en `research/sweep.py` y [`docs/research-dsr.md`](research-dsr.md).
+El DSR global queda solo como diagnóstico.
 
 ## Curvas de equity y benchmark
 

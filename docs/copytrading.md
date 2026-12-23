@@ -30,7 +30,7 @@ condiciones:
 | Historial | ≥ 30 operaciones cerradas si se promueve a paper | Journal / backtest |
 | Neto de costos | Sharpe y retorno > benchmark (SPY o buy-and-hold) | `research/trials.jsonl` |
 | Drawdown | < 15% | `research.metrics.performance` |
-| Estadística | DSR ≥ 0.95 con el conteo de trials | `research.metrics.deflated_sharpe` |
+| Estadística | DSR ≥ 0.95 con N de la familia de búsqueda | `research.metrics.deflated_sharpe`; `docs/research-dsr.md` |
 | Coherencia | Tesis publicada con la operación | `text` del item |
 | Actividad | Última señal < 7 días | `ts` del item |
 
