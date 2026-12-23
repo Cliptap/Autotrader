@@ -42,6 +42,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--start", default="2020-09-22")
     parser.add_argument("--end", default="2026-11-30")
     parser.add_argument("--notional-pct", type=float, default=0.20)
+    parser.add_argument(
+        "--gross-notional-pct",
+        type=float,
+        default=None,
+        help="notional total como fracción del equity, repartido en partes iguales entre los símbolos (pisa --notional-pct en basis/rebalanced)",
+    )
     parser.add_argument("--entry-fee", type=float, default=0.0015)
     parser.add_argument("--exit-fee", type=float, default=0.0015)
     parser.add_argument("--spot-fee", type=float, default=0.0010)
@@ -98,11 +104,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.model in ("basis", "rebalanced"):
         spot_series = load_symbols(Path(args.spot_data), list(symbols), "1d", market="spot")
         perp_series = load_symbols(Path(args.perp_data), list(symbols), "1d", market="futures")
+        per_symbol_pct = (
+            args.gross_notional_pct / len(symbols)
+            if args.gross_notional_pct is not None
+            else args.notional_pct
+        )
         config = CarryBasisConfig(
             symbols=symbols,
             start=date.fromisoformat(args.start),
             end=date.fromisoformat(args.end),
-            target_notional_pct=args.notional_pct,
+            target_notional_pct=per_symbol_pct,
             spot_fee=args.spot_fee,
             spot_slippage=args.spot_slippage,
             perp_fee=args.perp_fee,
@@ -120,6 +131,9 @@ def main(argv: list[str] | None = None) -> int:
             "strategy": "funding_carry_rebalanced" if args.model == "rebalanced" else "funding_carry_basis",
             "symbols": list(symbols),
             "notional_pct": config.target_notional_pct,
+            "gross_notional_pct": (
+                config.target_notional_pct * len(symbols) if args.gross_notional_pct is not None else None
+            ),
             "spot_fee": config.spot_fee,
             "spot_slippage": config.spot_slippage,
             "perp_fee": config.perp_fee,
@@ -164,6 +178,9 @@ def main(argv: list[str] | None = None) -> int:
             "start": config.start.isoformat(),
             "end": config.end.isoformat(),
             "notional_pct": config.target_notional_pct,
+            "gross_notional_pct": (
+                config.target_notional_pct * len(symbols) if args.gross_notional_pct is not None else None
+            ),
             "spot_fee": config.spot_fee,
             "spot_slippage": config.spot_slippage,
             "perp_fee": config.perp_fee,

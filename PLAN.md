@@ -10,7 +10,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 - **Fase actual**: P4.3 forward test paper (baseline TSMOM, desde 2026-12-21) +
   P2.4 variantes paper en paralelo (overlay, funding, combined, desde 2026-12-22)
-  + **P8.5 carry rebalanceado paper (desde 2026-12-22)**.
+  + **P8.5 carry rebalanceado paper 4 símbolos (desde 2026-12-22)**; P8.7
+  (carry 11 símbolos) candidato para variante paper P8.5-bis.
 - P0–P3 completos. P4.1, P4.2, P5.x, P6.0 y P6.1 completos.
 - **Procesos de fondo (Docker, desde 2026-12-23)**: `docker compose up -d`
   (ver `docs/autonomy.md`); Task Scheduler (`AutotraderPaperTrader`,
@@ -37,6 +38,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     13.01%, 0 margin calls, margen 1.201; sensibilidad intrabar `t-f70295ca`
     0 brechas). Corrige el drift de apalancamiento del `t-9dc52bda`; retorno
     "honesto" ~3.1% CAGR con cola negativa (skew −37.6, un día −7.66%).
+  - Carry rebalanceado con **11 perpetuos** `t-72368609` (P8.7): **candidato**
+    (+40.67%, Sharpe **3.32**, DD **6.41%**, 0 margin calls, margen 1.207;
+    intrabar 0 brechas; funding $5,259.68; fees rebal. $740.29). Mismo gross 80%
+    repartido 80%/11; diversifica funding de alts y corta la cola a la mitad.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -57,12 +62,14 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   ~2027-01-19 (4 semanas); P8.5 carry hasta ~2027-01-19 (4 semanas); P6.2
   forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: ninguno abierto; P9.3 cerrado (no re-tunear la
-  familia). Próximos hitos por calendario: P6.2 (~2027-01-04) y cierres de
-  forward P4.3/P2.4/P8.5 (~2027-01-18/19).
+- **Próximo paso de research**: P8.7 candidato → **P8.5-bis** paper forward del
+  carry con 11 símbolos (mismo gross 80%, estado `state/carry_paper_11.json`,
+  sin tocar el forward de 4 en curso); P9.3 cerrado (no re-tunear). Próximos
+  hitos por calendario: P6.2 (~2027-01-04) y cierres de forward P4.3/P2.4/P8.5
+  (~2027-01-18/19).
 - **Verificación**: suite completa 383 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
-- Actualizado: 2026-12-22
+- Actualizado: 2026-12-23
 
 ## P0 — Fundación de datos (bloqueante)
 
@@ -177,6 +184,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   5m −90.71%, maker optimista −61.38%; 11 trials). Reporte:
   `research/reports/meanrev-intraday-2026-12-22.md`. Cualquier revisita
   (order book real, pairs, maker con modelo de fills) es ficha nueva.
+- [x] **P8.7** Carry rebalanceado con **11 perpetuos** (ficha
+  `carry-rebalanced-11-2026-12-23.md`, trial `t-72368609` **candidato**):
+  mismo gross 80% del equity repartido 80%/11 ≈ 7.27% por símbolo (único cambio
+  vs `t-15378682`), rango 2020-09-22→2026-11-30 (2256 días). +40.67% (CAGR
+  5.68%), Sharpe **3.32**, DD **6.41%**, funding positivo 73.0%, 0 margin calls,
+  margen mínimo 1.207, fees rebalanceo $740.29 (5994 trades), skew −14.4;
+  intrabar high/low 0 brechas. Mejora Sharpe y DD vs 4 símbolos. Reporte:
+  `research/reports/funding-carry-rebalanced-11-2026-12-23.md`. `carry.py`/CLI:
+  `--gross-notional-pct` reparte el gross entre N símbolos. **Siguiente**:
+  variante paper P8.5-bis con 11 pares (sin cambiar el forward de 4 en curso).
 
 ## P9 — Superficie de análisis y planning
 

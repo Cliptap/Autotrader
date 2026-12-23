@@ -30,11 +30,24 @@ funding negativo.
   Retorno honesto +20.87% (~3.1% CAGR, Sharpe 0.94); sensibilidad intrabar
   (`t-f70295ca`) 0 brechas. Reporte:
   [`research/reports/funding-carry-rebalanced-2026-12-22.md`](../research/reports/funding-carry-rebalanced-2026-12-22.md).
+- Universo ampliado a **11 perpetuos** (P8.7,
+  [`carry-rebalanced-11-2026-12-23.md`](../research/hypotheses/carry-rebalanced-11-2026-12-23.md),
+  trial `t-72368609` **candidato**): mismo gross 80% del equity repartido
+  80%/11 ≈ 7.27% por símbolo; +40.67% (CAGR 5.68%), Sharpe **3.32**, DD
+  **6.41%**, funding $5,259.68, 0 margin calls, margen 1.207, intrabar 0
+  brechas. Reporte:
+  [`research/reports/funding-carry-rebalanced-11-2026-12-23.md`](../research/reports/funding-carry-rebalanced-11-2026-12-23.md).
 
 ```bash
 python scripts/research_funding_carry.py --model simplified --notional-pct 0.25
 python scripts/research_funding_carry.py --model basis --notional-pct 0.20 --json
+python scripts/research_funding_carry.py --model rebalanced --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,ADAUSDT,BCHUSDT,DOGEUSDT,DOTUSDT,LINKUSDT,LTCUSDT,XRPUSDT \
+  --gross-notional-pct 0.80
 ```
+
+`--gross-notional-pct` reparte un gross total como fracción del equity en partes
+iguales entre los N símbolos; `--notional-pct` sigue siendo el porcentaje por
+símbolo (default 0.20).
 
 ## Paper venue (dos patas)
 
@@ -77,6 +90,9 @@ python scripts/reconcile_carry.py \
 `carry_trader.py` corre el carry rebalanceado en paper con `CarryPaperVenue`
 (`state/carry_paper.json`) y datos públicos de Binance (spot ticker, perp
 `premiumIndex` mark price y funding 8h; sin claves, sin órdenes reales).
+Nota: el forward en curso usa **4 pares (20% cada uno)**; la variante de 11
+símbolos (`t-72368609`, 80%/11) es candidata y corresponde a P8.5-bis (no se
+cambia el forward en curso sin evaluarlo).
 
 Ciclo (`--once`, horario vía servicio Docker `carry` en `docker-compose.yml`):
 
