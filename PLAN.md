@@ -73,17 +73,15 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `stored_at` real, requisito de datos). P7.1: primera inversión live con
   micro-capital $100 sujeta a evidencia y confirmación explícita (sin mínimo
   de semanas en paper; criterios de promoción como guía).
-- **Próximo paso de research/operación**: robustez offline P10.5 completada y
-  plan de primera inversión en `docs/first-investment-plan.md`; decisión
-  pendiente de candidato/capital + sandbox/testnet antes de cualquier orden
-  real (ver plan: con $100 el carry 11 no se puede abrir en BTC/ETH/BCH/LINK/LTC
-  por mínimos de perp; fiel requiere ~$13,750; TSMOM combinado no tiene
-  adaptador live; opción $100 = ficha micro-capital spot nueva). Piloto de
-  order book/depth en curso (P10.4) — acumular 4-6 semanas. P10.1/P10.3
-  rechazados, no re-tunear; DSR por familia (`docs/research-dsr.md`). Hitos
-  sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
+- **Próximo paso de research/operación**: P10.6 candidato `t-72751d24` ($100
+  micro-capital spot: $100→$117.77, Sharpe 0.89, DD 4.10%, DSR 0.989) listo
+  para **implementar adaptador live spot-only + smoke test sandbox** según
+  `docs/first-investment-plan.md`; orden real solo con confirmación explícita.
+  Carry 11 sigue en paper (no ejecutable con $100). Piloto de order book/depth
+  en curso (P10.4). P10.1/P10.3 rechazados, no re-tunear; DSR por familia.
+  Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 445 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 450 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
 
@@ -320,10 +318,23 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     (spot-only, ≤10% por posición, delta mínimo $5) o carry solo con capital
     operativo mucho mayor; orden real solo con confirmación explícita y smoke
     test previo.
+- [x] **P10.6** Ficha micro-capital $100 spot (`tsmom-micro-100-2026-12-23.md`,
+  trial `t-72751d24` **candidato**, familia `tsmom_crypto_1d_micro`): TSMOM
+  combinado spot con tope **$10/activo** (10% del capital inicial), orden mínima
+  **$5**, stop −8% / objetivo +16% (R:R 2), entrada/rebalanceo a apertura
+  siguiente, fee 0.10% + slippage 0.05%; rango 2020-09-22→2026-12-20.
+  Resultado: $100 → **$117.77 (+17.77%)**, Sharpe **0.89**, max DD **4.10%**,
+  vol 3.01%, 589 trades, fees $5.13, DSR 0.989; BTC buy&hold Sharpe 0.70
+  (DD 76.63%). Pasa todos los gates → listo para adaptador live spot-only +
+  smoke test sandbox antes de cualquier orden real. No re-tunear; cualquier
+  desvío (activation/tamaño/stop) es ficha nueva. Reporte:
+  `research/reports/tsmom-micro-100-2026-12-23.md`.
 
 ## P7 — Micro-capital $100
 
 - [ ] **P7.1** Primera inversión live con caps estrictos (micro-capital $100):
-  recomendación de esperar evidencia de P4/P5 y reconcile limpio; sin mínimo de
-  semanas en paper. Decisión explícita del usuario con confirmación y controles
-  duros de riesgo (2% por operación, stop, DD 10%, reconciliación).
+  candidato P10.6 `t-72751d24` (TSMOM combinado micro spot; +17.77%, Sharpe 0.89,
+  DD 4.10%, DSR 0.989). Falta adaptador live spot-only + smoke test sandbox;
+  orden real solo con confirmación explícita del usuario y controles duros de
+  riesgo (2% por operación, stop, DD 10%, reconciliación). Sin mínimo de semanas
+  en paper (recomendación).

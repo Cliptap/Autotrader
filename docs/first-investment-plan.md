@@ -82,32 +82,28 @@ offline del 2026-12-23 (`research/reports/robustness-2026-12-23.md`).
 semana para dejar el camino operativo listo y decidir el candidato:
 
 1. **28-31 dic — sandbox/testnet (sin dinero real)**:
-   - Probar ejecución de órdenes limit y reconciliación de posiciones con CCXT
-     sandbox; si se elige carry, practicar las dos patas y el cálculo de margen
-     en cuenta testnet.
-   - Implementar seguimiento de posiciones reales en el adaptador live
-     (posiciones, stops, idempotencia, `client_order_id`, reconcile).
+   - Implementar el adaptador live **spot-only** para la regla micro-capital
+     (P10.6): seguimiento de posiciones, stops 8%/objetivo 16%, idempotencia,
+     `client_order_id`, reconciliación y filtro de mínimo $5.
+   - Probar ejecución de órdenes y reconciliación con CCXT sandbox; si se
+     elige carry más adelante, practicar las dos patas y margen en testnet.
    - Definir credenciales live con permiso **trade only, sin retiro**; no
      activarlas hasta completar el smoke test.
-2. **Decisión de candidato y capital** (antes de cualquier orden real):
-   - **Capital definido: $100** (micro-capital P7.1). Con ese monto, carry 11
-     no es ejecutable y TSMOM combinado no es fiel; no se sube el capital a
-     $1,500 ni a $13,750 sin decisión explícita.
-   - **Opción para $100**: diseñar y pre-registrar una **ficha nueva de
-     micro-capital** compatible con los mínimos reales: spot-only (sin perps),
-     ≤10% del capital por posición ($10), hasta 4 activos, ejecución/rebalanceo
-     solo cuando el delta supere el mínimo de $5 (no banda de 2% = $2), costos
-     reales. Backtest con simulación de mínimos y luego adaptador live.
-     Candidato natural: TSMOM/overlay simplificado sobre BTC/ETH/SOL/BNB spot.
+2. **Candidato $100 seleccionado — `t-72751d24` (P10.6, 2026-12-23)**:
+   - Ficha nueva ejecutada: TSMOM combinado spot, max $10/activo, orden mínima
+     $5, stop −8%/objetivo +16%, ejecución next-open.
+   - Backtest 2020-09-22→2026-12-20: **$100 → $117.77 (+17.77%)**, Sharpe
+     **0.89**, max DD **4.10%**, vol 3.01%, 589 trades, fees $5.13, DSR 0.989;
+     benchmark BTC Sharpe 0.70/DD 76.63%. **Candidato** (pasa todos los gates).
+   - Es un piloto operativo: con $100 el retorno en dólares es chico; el valor
+     es validar ejecución, stops, reconciliación y disciplina.
    - **Carry 11** queda para cuando exista adaptador live de dos patas y capital
      operativo acorde (~$13,750 para rebalanceo fiel de todos; o una variante
      nueva con menos símbolos/banda adaptada, pre-registrada). No para $100.
-3. **Si aun así se decide una orden real la semana próxima**: que sea un
-   experimento aislado con un monto que se pueda perder por completo, después
-   del smoke test sandbox, con confirmación explícita del usuario; no usar
-   fondos destinados a rendimiento ni escalar. El sistema actual no debe
-   ejecutar automáticamente: primero hay que cerrar la brecha de ejecución
-   live y acordar el monto/estrategia.
+3. **Primera orden real** solo después del smoke test sandbox, con credenciales
+   trade-only, `state/HALT` funcional, operación paper equivalente registrada y
+   confirmación explícita del usuario. Monto máximo: **$100**; no escalar sin
+   revisar métricas.
 
 ## 4. Checklist antes de la primera orden real
 
