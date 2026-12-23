@@ -128,3 +128,65 @@ def test_csmom_does_not_look_ahead():
     scrambled = run_backtest(scramble_after(series, cut_timestamp), strategy, config)
     assert original.weights[: cut_index + 1] == scrambled.weights[: cut_index + 1]
     assert original.equity[: cut_index + 1] == scrambled.equity[: cut_index + 1]
+
+
+# ─── long/short cross-sectional mode ─────────────────
+def test_long_short_selects_top_and_bottom_dollar_neutral():
+    series = series_map(
+        {
+            "AAA": closes_trend(100, drift_pct=0.6),
+            "BBB": closes_trend(100, drift_pct=0.2),
+            "CCC": closes_trend(100, drift_pct=-0.3),
+            "DDD": closes_trend(100, drift_pct=-0.6),
+        }
+    )
+    strategy = Csmom(
+        ["AAA", "BBB", "CCC", "DDD"],
+        CsmomParams(top_k=1, long_short=True, vol_target=0.5, max_weight=0.5, max_total_weight=1.0),
+    )
+    weights = strategy(view(series))
+    assert set(weights) == {"AAA", "DDD"}
+    assert weights["AAA"] > 0 and weights["DDD"] < 0
+    assert weights["AAA"] == pytest.approx(-weights["DDD"])
+    assert sum(abs(weight) for weight in weights.values()) <= 1.0 + 1e-9
+
+
+def test_long_short_needs_enough_symbols():
+    series = series_map(
+        {
+            "AAA": closes_trend(100, drift_pct=0.6),
+            "BBB": closes_trend(100, drift_pct=-0.6),
+            "CCC": closes_trend(100, drift_pct=0.2),
+        }
+    )
+    # top_k=2 needs at least 4 symbols (2 long + 2 short, disjoint)
+    strategy = Csmom(["AAA", "BBB", "CCC"], CsmomParams(top_k=2, long_short=True))
+    assert strategy(view(series)) == {}
+
+
+def test_long_short_runs_in_engine_with_monthly_rebalance_and_shorts():
+    series = series_map(
+        {
+            "AAA": closes_trend(300, drift_pct=0.15, noise_pct=2.0),
+            "BBB": closes_trend(300, drift_pct=0.05, noise_pct=1.5),
+            "CCC": closes_trend(300, drift_pct=-0.05, noise_pct=1.5),
+            "DDD": closes_trend(300, drift_pct=-0.15, noise_pct=2.0),
+        }
+    )
+    strategy = Csmom(
+        ["AAA", "BBB", "CCC", "DDD"],
+        CsmomParams(top_k=1, long_short=True, vol_target=0.2, max_weight=0.5, max_total_weight=1.0),
+    )
+    config = Config(
+        fee_rate=0.001,
+        slippage=0.0005,
+        max_weight=0.5,
+        allow_short=True,
+        rebalance_every="month",
+        rebalance_threshold=0.02,
+    )
+    first = run_backtest(series, strategy, config)
+    second = run_backtest(series, strategy, config)
+    assert first.equity == second.equity
+    assert first.trades
+    assert any(weight < 0 for snapshot in first.weights for weight in snapshot.values())

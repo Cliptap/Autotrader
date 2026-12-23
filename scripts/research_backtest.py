@@ -208,6 +208,7 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 periods_per_year=PERIODS_PER_YEAR[args.interval],
                 max_weight=args.max_weight,
                 max_total_weight=args.max_total_weight,
+                long_short=args.long_short,
             ),
         )
     if name == "mop":

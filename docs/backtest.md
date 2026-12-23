@@ -179,13 +179,18 @@ python scripts/research_backtest.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT \
   ajustado, ver `research/stocks.py`); el default es `spot`.
 - `--allow-short` habilita posiciones cortas en `research/engine.py`
   (`Config.allow_short=True`): pesos y unidades con signo, tope por activo y
-  ∑|peso| ≤ `max_total_weight`. `--long-short` es la señal corta de TSMOM.
+  ∑|peso| ≤ `max_total_weight`. `--long-short` activa la señal corta en TSMOM y
+  el modo long/short de CSMOM (top `--top-k` long, bottom `--top-k` short,
+  dólar-neutral con vol targeting de portafolio).
 - `--rebalance-every month` usa `Config.rebalance_every="month"`: la estrategia
   se evalúa al cierre del último bar del mes UTC y la orden se ejecuta a la
   apertura del día siguiente; no hay rebalanceo entre medio. Default `bar`
   (rebalanceo diario, comportamiento clásico).
 - `--strategy mop` corre `research/strategies/mop.py` (signo-de-retorno 63/126/252
   con vol targeting). Requiere `--allow-short` para el leg corto.
+- `--strategy csmom --long-short` corre el momentum cross-sectional long/short
+  (`research/strategies/csmom.py`) con rebalanceo mensual; usado en sectores
+  SPDR (`XL*`).
 
 ```bash
 python scripts/research_backtest.py --data data/history --market stocks \

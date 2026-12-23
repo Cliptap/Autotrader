@@ -47,14 +47,17 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `cliptap-scanner`); MCP lanzado por `.opencode/run_alpaca_mcp.ps1`
   (`alpaca connected` en `opencode mcp list`); smoke test paper end-to-end OK
   (bracket SPY 1 share comprado/cerrado, legs cancelados, 0 órdenes abiertas;
-  AAPL existente intacto). Falta estrategia de acciones (P9.3).
+  AAPL existente intacto). **P9.3 cerrado sin promoción** el 2026-12-23: ninguna
+  de las 5 fichas de momentum ETF/acciones pasó los gates; no hay estrategia de
+  acciones validada.
 - **Pendientes por calendario**: P4.3 hasta ~2027-01-18 (4 semanas); P2.4 hasta
   ~2027-01-19 (4 semanas); P8.5 carry hasta ~2027-01-19 (4 semanas); P6.2
   forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: P9.3 — CSMOM entre ETFs (señal distinta) o
-  cerrar P9.3 sin promoción; P8.5/P4.3/P2.4 forward ya en curso.
-- **Verificación**: suite completa 362 tests passed + ruff limpio; CI workflow
+- **Próximo paso de research**: ninguno abierto; P9.3 cerrado (no re-tunear la
+  familia). Próximos hitos por calendario: P6.2 (~2027-01-04) y cierres de
+  forward P4.3/P2.4/P8.5 (~2027-01-18/19).
+- **Verificación**: suite completa 383 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-22
 
@@ -186,28 +189,26 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   PASS; smoke test SPY bracket end-to-end (buy 1 @726.14, TP 740.70, SL 718.90,
   legs cancelados, close @726.12; 0 órdenes abiertas; AAPL 3 existente intacto).
   Log en `cliptap-scanner/state/alpaca_paper_smoke.json`.
-- [ ] **P9.3** Estrategia de acciones/ETF pre-registrada + backtest con costos y
-  datos (Yahoo) antes de cualquier paper forward; no hay señal validada todavía.
-  P4.3/P2.4 son TSMOM crypto; no mezclar.
-  **Estado 2026-12-22**: capa de datos lista — `research_backtest.py` ganó
-  `--market stocks`, `--allow-short/--long-short` (motor long/short en
-  `research/engine.py` + `Tsmom.long_short`) y `--rebalance-every month`
-  (rebalanceo mensual en el motor: decisión último bar del mes UTC, ejecución
-  apertura siguiente), caché de 8 ETFs (SPY, QQQ, IWM, EFA, EEM, GLD, TLT, DBC)
-  2008-01→2026-12. Tres fichas **rechazadas**:
-  - TSMOM long-only 20/40/80 (`t-9fb4746a`, 5658 trades, neto −88.41%);
-  - TSMOM long/short 63/126/252 diario (`t-a69d8cac`, 5007 trades, neto −86.05%);
-  - **MOP signo-de-retorno 63/126/252 mensual** (`t-e430083d`, `research/strategies/mop.py`):
-    churn resuelto (1097 trades), neto +70.64% (gross +100.11%), pero Sharpe 0.37
-    (<0.5) y DD 28.57% (>15%) — la señal no alcanza los gates ni en gross (0.46).
-  - **MOP mensual sobre 20 ETFs multi-activo** (`t-cfb67e32`, 6 clases de activos,
-    único cambio vs `t-e430083d`): neto +45.87% (gross +68.30%, Sharpe 0.38/0.51),
-    vol 8.61%, DD 18.03%, 1882 trades. Mejora riesgo por diversificación pero
-    sigue fallando Sharpe y DD. Reportes:
-    `research/reports/mop-etf-monthly-2026-12-23.md` y
-    `research/reports/mop-etf-multiasset-2026-12-23.md`. **Próxima ficha**:
-    CSMOM entre ETFs (señal distinta: dispersión relativa) o cerrar P9.3 sin
-    promoción; no re-tunear esta familia.
+- [x] **P9.3** Estrategia de acciones/ETF pre-registrada + backtest con costos y
+  datos (Yahoo) antes de cualquier paper forward. **Cerrado 2026-12-23 sin
+  promoción (0 de 5 fichas pasan gates)**; P4.3/P2.4 son TSMOM crypto; no mezclar.
+  Infra: `--market stocks`, motor long/short (`allow_short`), `--rebalance-every
+  month`, `research/strategies/mop.py`, CSMOM con modo `long_short`, caché de 20
+  ETFs + 9 sectores SPDR. Fichas rechazadas:
+  - TSMOM long-only 20/40/80 (`t-9fb4746a`): 5658 trades, neto −88.41% (churn).
+  - TSMOM long/short 63/126/252 diario (`t-a69d8cac`): 5007 trades, neto −86.05%.
+  - MOP signo-de-retorno 63/126/252 mensual, 8 ETFs (`t-e430083d`): neto +70.64%
+    (gross +100.11%), Sharpe 0.37 (gross 0.46), DD 28.57%, 1097 trades.
+  - MOP mensual, 20 ETFs multi-activo 6 clases (`t-cfb67e32`): neto +45.87%
+    (gross +68.30%), Sharpe 0.38 (gross 0.51), vol 8.61%, DD 18.03%, 1882 trades.
+    La diversificación bajó vol/DD pero el Sharpe quedó plano.
+  - CSMOM long/short mensual, 9 sectores SPDR top3/bottom3 dollar-neutral
+    (`t-bc7a4518`): neto −27.72% (gross −14.88%), Sharpe −0.29, DD 32.20%, 802
+    trades. El momentum cross-sectional sectorial no dio edge.
+  Reportes: `research/reports/{tsmom-etf,tsmom-etf-longshort,mop-etf-monthly,
+  mop-etf-multiasset,csmom-sectors-monthly}-2026-12-2*.md`. No re-tunear esta
+  familia; cualquier idea futura de acciones (factores, reversión intradía) es
+  ficha nueva.
 - [ ] **P9.4** Polymarket: research de edge disponible, ejecución real fuera de
   alcance hasta diseño de custodia; no ejecutar.
 - [ ] **P9.5** Si se quiere más frecuencia, nuevas ideas (pairs, mean reversion
