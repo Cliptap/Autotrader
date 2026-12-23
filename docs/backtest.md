@@ -173,6 +173,27 @@ python scripts/research_backtest.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT \
   datos compatibles avisa y omite la comparación.
 - `--trials-path` permite aislar el registro de trials en tests/reportes.
 
+## Motor: mercado, cortos y cadencia de rebalanceo
+
+- `--market stocks` lee `data/history/klines/stocks/<SYM>/1d.csv` (Yahoo diario
+  ajustado, ver `research/stocks.py`); el default es `spot`.
+- `--allow-short` habilita posiciones cortas en `research/engine.py`
+  (`Config.allow_short=True`): pesos y unidades con signo, tope por activo y
+  ∑|peso| ≤ `max_total_weight`. `--long-short` es la señal corta de TSMOM.
+- `--rebalance-every month` usa `Config.rebalance_every="month"`: la estrategia
+  se evalúa al cierre del último bar del mes UTC y la orden se ejecuta a la
+  apertura del día siguiente; no hay rebalanceo entre medio. Default `bar`
+  (rebalanceo diario, comportamiento clásico).
+- `--strategy mop` corre `research/strategies/mop.py` (signo-de-retorno 63/126/252
+  con vol targeting). Requiere `--allow-short` para el leg corto.
+
+```bash
+python scripts/research_backtest.py --data data/history --market stocks \
+  --symbols SPY,QQQ,IWM,EFA,EEM,GLD,TLT,DBC --interval 1d --strategy mop \
+  --vol-target 0.10 --allow-short --rebalance-every month --benchmark SPY \
+  --start 2008-01-01
+```
+
 ## Cuándo correrlo
 
 | Momento | Para qué |

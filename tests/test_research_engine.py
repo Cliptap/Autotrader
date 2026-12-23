@@ -89,6 +89,52 @@ def test_no_leverage_and_caps():
     assert sum(weights.values()) <= 0.9 + 1e-9
 
 
+def test_monthly_rebalance_decides_at_month_end_and_executes_next_open():
+    from datetime import datetime, timezone
+
+    days = [
+        datetime(2026, 1, 30, tzinfo=timezone.utc),
+        datetime(2026, 1, 31, tzinfo=timezone.utc),
+        datetime(2026, 2, 2, tzinfo=timezone.utc),
+        datetime(2026, 2, 3, tzinfo=timezone.utc),
+        datetime(2026, 3, 2, tzinfo=timezone.utc),
+        datetime(2026, 3, 3, tzinfo=timezone.utc),
+    ]
+    bars = [
+        Bar(
+            timestamp=int(moment.timestamp() * 1000),
+            open=100.0,
+            high=101.0,
+            low=99.0,
+            close=100.0,
+            volume=1.0,
+            available_at=int(moment.timestamp() * 1000) + 86_399_999,
+        )
+        for moment in days
+    ]
+    calls: list[int] = []
+
+    def strategy(history: History) -> dict[str, float]:
+        calls.append(history.idx)
+        return {"A": 1.0} if len(calls) == 1 else {}
+
+    config = Config(fee_rate=0.0, slippage=0.0, rebalance_every="month")
+    result = run_backtest({"A": bars}, strategy, config)
+    # Decisions: Jan 31 (idx 1) and Feb 3? Feb 3's next bar is Mar 2 -> decision (idx 3).
+    assert calls == [1, 3]
+    # Trades only at the first bar of the following month: Feb 2 (idx 2) buy, Mar 2 (idx 4) sell.
+    trade_days = [trade.timestamp for trade in result.trades]
+    assert trade_days == [bars[2].timestamp, bars[4].timestamp]
+    assert result.trades[0].side == "buy"
+    assert result.trades[1].side == "sell"
+
+
+def test_monthly_rebalance_config_validation():
+    bars = make_bars([100.0, 100.0])
+    with pytest.raises(ValueError):
+        run_backtest({"A": bars}, buy_and_hold("A"), Config(rebalance_every="week"))
+
+
 def test_allow_short_preserves_negative_weights_and_caps_absolute_total():
     config = Config(max_weight=0.6, max_total_weight=0.9, allow_short=True)
     weights = normalize_target({"A": 0.8, "B": -0.8, "C": -1.0}, ["A", "B", "C"], config)

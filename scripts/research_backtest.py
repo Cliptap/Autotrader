@@ -47,6 +47,8 @@ def equal_weight(symbols: list[str]):
 
 
 def default_lookbacks(interval: str, strategy: str = "tsmom") -> tuple[int, ...]:
+    if strategy == "mop":
+        return (63, 126, 252)
     if strategy == "csmom":
         return (20, 40, 80)
     if interval == "5m":
@@ -208,6 +210,23 @@ def build_strategy(name: str, symbols: list[str], args: argparse.Namespace):
                 max_total_weight=args.max_total_weight,
             ),
         )
+    if name == "mop":
+        from research.strategies.mop import Mop, MopParams
+
+        lookbacks = parse_lookbacks(
+            getattr(args, "lookbacks", None), default_lookbacks(args.interval, name)
+        )
+        vol_window = getattr(args, "vol_window", None) or default_vol_window(args.interval)
+        return Mop(
+            symbols,
+            MopParams(
+                lookbacks=lookbacks,
+                vol_window=vol_window,
+                vol_target=args.vol_target,
+                periods_per_year=PERIODS_PER_YEAR[args.interval],
+                max_weight=args.max_weight,
+            ),
+        )
     raise SystemExit(f"estrategia desconocida: {name}")
 
 
@@ -252,6 +271,7 @@ def build_config(args: argparse.Namespace, symbols: list[str]) -> Config:
         max_total_weight=args.max_total_weight,
         rebalance_threshold=args.rebalance_threshold,
         allow_short=args.allow_short,
+        rebalance_every=args.rebalance_every,
     )
 
 
@@ -264,6 +284,8 @@ def benchmark_config_from(config: Config) -> Config:
         max_weight=1.0,
         max_total_weight=1.0,
         rebalance_threshold=config.rebalance_threshold,
+        allow_short=config.allow_short,
+        rebalance_every=config.rebalance_every,
         fee_rates=dict(config.fee_rates),
         funding=config.funding,
     )
@@ -334,6 +356,12 @@ def add_strategy_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-total-weight", type=float, default=1.0, help="exposición total máxima")
     parser.add_argument("--allow-short", action="store_true", help="permitir posiciones cortas en el motor")
     parser.add_argument("--long-short", action="store_true", help="TSMOM long/short (emite señales cortas)")
+    parser.add_argument(
+        "--rebalance-every",
+        choices=("bar", "month"),
+        default="bar",
+        help="frecuencia de rebalanceo: cada barra (default) o mensual (decisión fin de mes, ejecución apertura siguiente)",
+    )
     parser.add_argument("--top-k", type=int, default=2, help="CSMOM: activos seleccionados")
     parser.add_argument("--fng-file", default=str(ROOT / "data" / "history" / "fng.csv"))
     parser.add_argument("--fng-class", default="Extreme Greed")
@@ -522,6 +550,9 @@ def main(argv: list[str] | None = None) -> int:
                 "vol_target": args.vol_target,
                 "max_weight": args.max_weight,
                 "max_total_weight": args.max_total_weight,
+                "allow_short": args.allow_short,
+                "long_short": args.long_short,
+                "rebalance_every": args.rebalance_every,
                 "top_k": args.top_k if args.strategy == "csmom" else None,
                 "fng_class": args.fng_class if args.strategy == "tsmom_fng" else None,
                 "fng_multiplier": args.fng_multiplier if args.strategy == "tsmom_fng" else None,

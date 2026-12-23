@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Callable, Protocol
 
 
@@ -73,6 +74,10 @@ class Config:
     max_total_weight: float = 1.0
     rebalance_threshold: float = 0.001
     allow_short: bool = False
+    # "bar": recompute and rebalance every bar (classic daily TSMOM).
+    # "month": decide at the close of the last bar of each UTC month and execute
+    # at the next bar's open; no rebalances in between.
+    rebalance_every: str = "bar"
     fee_rates: dict[str, float] = field(default_factory=dict)
     # symbol -> {timestamp_ms: rate}. Negative rates are a credit.
     funding: dict[str, dict[int, float]] = field(default_factory=dict)
@@ -193,11 +198,28 @@ def _rebalance(
     return cash, trades
 
 
+def _decision_due(idx: int, timeline: list[int], rebalance_every: str) -> bool:
+    """Whether the strategy should be evaluated after bar ``idx`` closes."""
+    if rebalance_every == "bar":
+        return True
+    if rebalance_every != "month":
+        raise ValueError(f"rebalance_every inválido: {rebalance_every}")
+    # Month-end decision: the next bar belongs to a different UTC month, so its
+    # open executes the target (never at the close that produced the signal).
+    if idx >= len(timeline) - 1:
+        return False
+    current = datetime.fromtimestamp(timeline[idx] / 1000, tz=timezone.utc)
+    following = datetime.fromtimestamp(timeline[idx + 1] / 1000, tz=timezone.utc)
+    return (current.year, current.month) != (following.year, following.month)
+
+
 def run_backtest(series: dict[str, list[Bar]], strategy: Strategy, config: Config | None = None) -> Result:
     config = config or Config()
     timeline, aligned = align_bars(series)
     if len(timeline) < 2:
         raise ValueError("se necesitan al menos 2 barras alineadas")
+    if config.rebalance_every not in ("bar", "month"):
+        raise ValueError(f"rebalance_every inválido: {config.rebalance_every}")
 
     symbols = list(aligned)
     cash = config.initial_cash
@@ -207,6 +229,7 @@ def run_backtest(series: dict[str, list[Bar]], strategy: Strategy, config: Confi
     trades: list[Trade] = []
     weights_log: list[dict[str, float]] = []
     positions_log: list[dict[str, float]] = []
+    monthly = config.rebalance_every == "month"
 
     for idx, ts in enumerate(timeline):
         today = {symbol: aligned[symbol][idx] for symbol in symbols}
@@ -216,6 +239,8 @@ def run_backtest(series: dict[str, list[Bar]], strategy: Strategy, config: Confi
             cash, day_trades = _rebalance(cash, units, opens, pending, config, ts)
             trades.extend(day_trades)
             weights_log.append(dict(pending))
+            if monthly:
+                pending = None
         else:
             weights_log.append({})
 
@@ -229,9 +254,10 @@ def run_backtest(series: dict[str, list[Bar]], strategy: Strategy, config: Confi
         equity_curve.append(equity)
         positions_log.append({symbol: units[symbol] * today[symbol].close for symbol in symbols})
 
-        history = HistoryView(aligned, idx)
-        target = strategy(history) or {}
-        pending = normalize_target(target, symbols, config)
+        if _decision_due(idx, timeline, config.rebalance_every):
+            history = HistoryView(aligned, idx)
+            target = strategy(history) or {}
+            pending = normalize_target(target, symbols, config)
 
     return Result(
         timeline=timeline,
