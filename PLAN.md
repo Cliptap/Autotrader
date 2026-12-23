@@ -47,6 +47,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     falla DD <15% y DSR global 0.000 con n=52; con política P10.2 su DSR
     familia sería 0.990, pero sigue rechazado por DD 22.50%). Señal con valor
     de riesgo pero no pasa gates; no re-tunear.
+  - VRP proxy DVOL `t-209867e3` (P10.3): **rechazado** (cartera 50/50 mean neto
+    +2.54 pts, hit 65.2%, Sharpe 0.42, DSR 0.820; BTC 0.96 vs ETH 0.03). Sin
+    cadena histórica de opciones gratis; no se colectan snapshots ni se diseña
+    paper; no re-tunear.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -67,12 +71,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   ~2027-01-19 (4 semanas); P8.5 y P8.5-bis carry hasta ~2027-01-20 (4 semanas);
   P6.2 forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: política DSR por familia formalizada
-  (`docs/research-dsr.md`); próximo candidato a evaluar: frente de volatilidad
-  con Deribit (`deribit.py`, `docs/deribit.md`) bajo ficha pre-registrada;
-  P10.1 no se re-tunea. Próximos hitos por calendario: P6.2 (~2027-01-04) y
-  cierres de forward P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 430 tests passed + ruff limpio; CI workflow
+- **Próximo paso de research**: ninguno abierto; P10.1 (stablecoins) y P10.3
+  (VRP DVOL) rechazados, no re-tunear; política DSR por familia formalizada
+  (`docs/research-dsr.md`). Próximos hitos por calendario: P6.2 (~2027-01-04) y
+  cierres de forward P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20). Si se retoma
+  research nuevo: captura de order book/depth (data collection piloto) o
+  ficha nueva justificada; no variantes de lo rechazado.
+- **Verificación**: suite completa 438 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
 
@@ -268,6 +273,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   carry 5 (0.005214), meanrev 1h 10; bajo la política P10.1 tendría DSR
   familia 0.990 (vs global 8.8e-6) pero sigue rechazado por DD 22.5%; ningún
   veredicto previo cambia. 430 tests pasan.
+- [x] **P10.3** Viabilidad VRP con DVOL Deribit (`deribit-vrp-2026-12-23.md`,
+  trial `t-209867e3` **rechazado**, familia nueva `deribit_vrp_crypto`):
+  proxy sintético short variance 30d `(K²−RV²)/(2K)` con K=DVOL, RV realizada de
+  spot BTC/ETH, ventanas no-solapadas desde 2021-03-24 (69 c/u), cartera 50/50,
+  costo 2 pts de vol/ciclo. Cartera: mean neto +2.54 pts, hit 65.2%, Sharpe
+  0.42, DSR 0.820, max DD 115 pts; BTC Sharpe 0.96 / ETH 0.03 (peor −122 pts).
+  Falla Sharpe y DSR por gate; a costo 4 pts Sharpe 0.09. Rechazado: no se
+  colectan snapshots de opciones ni se diseña paper; no re-tunear. Reporte:
+  `research/reports/deribit-vrp-2026-12-23.md`. Infra: `research/vrp.py`,
+  `scripts/research_vrp.py`, `scripts/fetch_deribit_dvol.py`, tests, CSV DVOL.
 
 ## P7 — Micro-capital $100
 

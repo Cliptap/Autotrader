@@ -86,6 +86,18 @@ Todos los comandos aceptan `--json` para uso programático; `dvol` acepta
 - `vrp` no modela costos, slippage, margen ni riesgo de cola. Cualquier tesis
   debe pasar por ficha pre-registrada y el harness (`research/`) antes de paper.
 
+## Research realizado (P10.3, 2026-12-23)
+
+- `scripts/fetch_deribit_dvol.py` baja DVOL diario completo (BTC/ETH,
+  2021-03-24→) en chunks a `data/history/deribit/dvol_<CUR>.csv`.
+- `research/vrp.py` + `scripts/research_vrp.py`: proxy sintético de short
+  variance 30d (`K=DVOL`, `(K²−RV²)/(2K)` puntos de vol, costo 2 pts/ciclo,
+  ventanas no-solapadas, cartera 50/50 BTC+ETH).
+- Resultado `t-209867e3` **rechazado** ([`research/hypotheses/deribit-vrp-2026-12-23.md`](../research/hypotheses/deribit-vrp-2026-12-23.md),
+  [`research/reports/deribit-vrp-2026-12-23.md`](../research/reports/deribit-vrp-2026-12-23.md)):
+  cartera mean neto +2.54 pts, hit 65.2%, Sharpe 0.42, DSR 0.820; BTC 0.96 vs
+  ETH 0.03. No se colectan snapshots de opciones ni se diseña paper.
+
 ## Flujo para research
 
 1. Leer `.opencode/rules/trading-rules.md` y `PLAN.md`.
