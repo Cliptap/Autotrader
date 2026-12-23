@@ -42,7 +42,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (`research/sweep.py`, `research/reporting.py`), journal automático en
   `risk_engine`, detección de órdenes en vuelo en `reconcile`, HALT en MCP CCXT,
   sin tope fijo de 5 ops/día (límites dinámicos de riesgo/costos), AI-Trader
-  purgado por completo.
+  purgado por completo. **Datos externos gratis (2026-12-23)**: `deribit.py`
+  (opciones, IV/DVOL, funding, basis, VRP proxy; `docs/deribit.md`),
+  `coingecko.py` + `defillama.py` (market cap, TVL, stablecoin flows;
+  `docs/onchain-data.md`), con skills `deribit-public` y `onchain-data`.
 - **Alpaca**: claves migradas de `opencode.json` a `.env` (workspace y
   `cliptap-scanner`); MCP lanzado por `.opencode/run_alpaca_mcp.ps1`
   (`alpaca connected` en `opencode mcp list`); smoke test paper end-to-end OK

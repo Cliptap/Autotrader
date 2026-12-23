@@ -12,6 +12,7 @@ servers separados y protegidos por compuertas explícitas.
 | Research y evaluación | `research/` + `scripts/research_backtest.py` | crypto y acciones | No |
 | Feeds sociales agénticos | `social/` + `scripts/social_feeds.py` | contexto de mercado | No |
 | Datos y tiempo real | `realtime.py` + `data/history/` | crypto | No |
+| Derivados y flujos | `deribit.py`, `coingecko.py`, `defillama.py` | opciones/IV/funding, market cap/TVL/stablecoins | No |
 
 > **Aviso**: proyecto educativo y de investigación. No es asesoramiento
 > financiero. Operar con dinero real puede perder todo el capital. Todo el
@@ -138,6 +139,9 @@ Guía completa: [`docs/setup.md`](docs/setup.md).
 ├── risk_controls.py           # circuit breakers: HALT, drawdown, racha de pérdidas
 ├── exchange_rules.py          # normaliza cantidades, ticks y mínimos por exchange
 ├── polymarket.py              # research, edge y payload paper de mercados binarios
+├── deribit.py                 # Deribit público: opciones, IV/DVOL, funding, basis y VRP proxy
+├── coingecko.py               # CoinGecko gratis: market cap, volumen, supply y dominancia
+├── defillama.py               # DefiLlama gratis: TVL por cadena/protocolo y flujos de stablecoins
 ├── carry_venue.py             # PaperVenue de dos patas spot long + perp short con margen
 ├── events.py                  # bus de eventos local (JSONL)
 ├── realtime.py                # relay WebSocket de Binance → bus
@@ -168,7 +172,7 @@ Guía completa: [`docs/setup.md`](docs/setup.md).
 ├── mcp/ccxt/                  # MCP server de ejecución crypto (CCXT)
 ├── .opencode/
 │   ├── rules/trading-rules.md # política de riesgo que el agente debe seguir
-│   ├── skills/                # skills de CCXT, Alpaca y Polymarket
+│   ├── skills/                # skills de CCXT, Alpaca, Polymarket, Deribit y datos on-chain
 │   ├── commands/              # /trading-scan, /execute-trade, /daily-review...
 │   └── knowledge/             # memoria del agente (plantillas incluidas)
 ├── config/                    # ejemplos de configuración sin secretos
@@ -228,6 +232,8 @@ Detalle: [`docs/risk-policy.md`](docs/risk-policy.md) y
 | [`docs/retention.md`](docs/retention.md) | Compactación de snapshots sin perder lo necesario |
 | [`docs/multi-exchange.md`](docs/multi-exchange.md) | Normalizar mínimos, steps y fees por exchange |
 | [`docs/polymarket.md`](docs/polymarket.md) | Mercados binarios: discovery, edge y sizing |
+| [`docs/deribit.md`](docs/deribit.md) | Deribit público: opciones, IV, DVOL, funding, basis y VRP proxy |
+| [`docs/onchain-data.md`](docs/onchain-data.md) | CoinGecko y DefiLlama: market cap, TVL y flujos de stablecoins |
 | [`docs/carry.md`](docs/carry.md) | Carry de funding spot+perp, margen y reconciliación de dos patas |
 | [`docs/realtime.md`](docs/realtime.md) | WebSocket de Binance, bus de eventos y consumo |
 | [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-trading-2026-12.md) | Evidencia 2026 sobre trading agéntico y catálogo de estrategias |
@@ -248,6 +254,9 @@ Detalle: [`docs/risk-policy.md`](docs/risk-policy.md) y
 - Capa de feeds sociales agénticos (5 fuentes) con fetch programable y
   comparación; primer test de consenso (Alpha Bazaar) rechazado sin promoción.
 - Relay WebSocket de precios y bus de eventos local.
+- Datos externos de solo lectura: Deribit público (`deribit.py`) para opciones,
+  IV/DVOL, funding y basis; CoinGecko/DefiLlama (`coingecko.py`,
+  `defillama.py`) para market cap, TVL y flujos de stablecoins.
 - Sandbox de Binance validado con órdenes limit; ejecución de acciones en
   Alpaca paper.
 - Pendiente: ejecución real on-chain, swap/futuros y más fuentes sociales.
