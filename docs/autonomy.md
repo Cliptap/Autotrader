@@ -10,6 +10,7 @@ qué corre, cómo programarlo, cómo se avisa y cómo se frena.
 | `trader.py` | Cierre de vela (1h o 1d) | Evalúa TSMOM y variantes paper, rebalancea, abre/cierra y escribe journal |
 | `trader.py --strategy all` | Cada hora (Docker `trader`) | Corre baseline + overlay + funding + combined en libros separados |
 | `carry_trader.py --once` | Cada hora (Docker `carry`) | Carry de funding rebalanceado paper (P8.5), 4 pares delta-neutral |
+| `carry_trader.py --once` (11 símbolos) | Cada hora (Docker `carry-11`) | Carry P8.5-bis con 11 perpetuos, gross 80%/11, estado `carry_paper_11.json` |
 | `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
 | `reconcile.py` | Diario | Compara planes, venue, paper y journal |
 | `social_feeds.py fetch` | Cada hora (Docker `social-feeds`) | Snapshots de feeds sociales agénticos (`data/social/`) |
@@ -47,22 +48,23 @@ python risk_engine.py run --interval 60
 
 ### Docker (método principal en este equipo)
 
-`Dockerfile` + `docker-compose.yml` en la raíz del repo corren los tres servicios
-en segundo plano (sin consolas ni ventanas de PowerShell/CMD). El estado y los
-datos se montan desde el host (`./:/app`), así que `state/*.json`, el journal y
-`data/` siguen siendo los mismos archivos.
+`Dockerfile` + `docker-compose.yml` en la raíz del repo corren los cuatro
+servicios en segundo plano (sin consolas ni ventanas de PowerShell/CMD). El
+estado y los datos se montan desde el host (`./:/app`), así que `state/*.json`, el
+journal y `data/` siguen siendo los mismos archivos.
 
 | Servicio | Comando | Cadencia |
 | --- | --- | --- |
 | `trader` | `python trader.py run --interval-seconds 3600 --strategy all` | horaria |
 | `carry` | `python carry_trader.py run --interval-seconds 3600` | horaria |
+| `carry-11` | `python carry_trader.py run --interval-seconds 3600 --symbols <11> --gross-notional-pct 0.80 --state state/carry_paper_11.json --log state/carry_trader_11_log.jsonl` | horaria |
 | `social-feeds` | `python scripts/social_feeds.py fetch --source all --limit 25` en loop | horaria |
 
 ```bash
 cd cliptap-scanner
 docker compose up -d --build      # construir y arrancar
 docker compose ps                 # estado
-docker compose logs -f trader     # logs (trader | carry | social-feeds)
+docker compose logs -f trader     # logs (trader | carry | carry-11 | social-feeds)
 docker compose down               # frenar todo (los contenedores se auto-reinician si no)
 ```
 

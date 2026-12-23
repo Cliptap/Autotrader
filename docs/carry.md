@@ -123,6 +123,23 @@ de acciones va a `state/carry_trader_log.jsonl`. La salida del proceso va a
   falla, ese símbolo puede perder un settlement y recuperarlo al siguiente
   ciclo dentro de la ventana de lookback).
 
+### P8.5-bis — carry de 11 perpetuos en paper (desde 2026-12-23)
+
+Servicio Docker `carry-11` con el mismo `carry_trader.py`/`carry_venue.py` pero
+estado aparte `state/carry_paper_11.json` y log `state/carry_trader_11_log.jsonl`:
+
+```bash
+python carry_trader.py --once \
+  --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,ADAUSDT,BCHUSDT,DOGEUSDT,DOTUSDT,LINKUSDT,LTCUSDT,XRPUSDT \
+  --gross-notional-pct 0.80 --state state/carry_paper_11.json \
+  --log state/carry_trader_11_log.jsonl
+```
+
+- 11 pares abiertos, gross 80% del equity repartido 80%/11 ≈ 7.27% por símbolo,
+  margen inicial ~1.25x; corre en paralelo al forward de 4 pares sin compartir
+  estado para comparar ambas curvas.
+- `reconcile_carry.py --state state/carry_paper_11.json` para el chequeo local.
+
 ## Límites
 
 - Marcas diarias al cierre; no modela liquidaciones intrabar ni conversion

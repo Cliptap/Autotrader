@@ -55,6 +55,7 @@ def iso(moment: datetime | None = None) -> str:
 class CarryTraderConfig:
     symbols: tuple[str, ...] = ("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT")
     target_notional_pct: float = 0.20
+    gross_notional_pct: float | None = None
     rebalance_band: float = 0.05
     spot_fee: float = 0.0010
     spot_slippage: float = 0.0002
@@ -67,6 +68,12 @@ class CarryTraderConfig:
     state_path: Path = STATE_FILE
     log_path: Path = LOG_FILE
     dry_run: bool = False
+
+    def per_symbol_notional_pct(self) -> float:
+        """Target notional % of equity per symbol; gross option splits evenly."""
+        if self.gross_notional_pct is not None:
+            return self.gross_notional_pct / len(self.symbols) if self.symbols else 0.0
+        return self.target_notional_pct
 
 
 def _http_json(url: str, timeout: float = 10.0):
@@ -150,12 +157,13 @@ def run_cycle(
 
     # 1. Open pairs on first run (always-on carry, delta-neutral entry).
     opened = []
+    per_symbol_pct = config.per_symbol_notional_pct()
     if not config.dry_run:
         equity = venue.equity(spot_prices, perp_prices)
         for symbol in symbols:
             if symbol in (venue.state.get("spot") or {}):
                 continue
-            target = equity * config.target_notional_pct
+            target = equity * per_symbol_pct
             trade = venue.open_pair(symbol, target, spot_prices[symbol], perp_prices[symbol], now=now)
             if trade:
                 opened.append(trade)
@@ -193,7 +201,7 @@ def run_cycle(
         for symbol in symbols:
             if symbol not in (venue.state.get("spot") or {}):
                 continue
-            target = equity * config.target_notional_pct
+            target = equity * per_symbol_pct
             trade = venue.rebalance_pair(
                 symbol, target, spot_prices[symbol], perp_prices[symbol], config.rebalance_band, now=now
             )
@@ -240,6 +248,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--symbols", default="BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT")
     parser.add_argument("--equity", type=float, default=10_000.0)
     parser.add_argument("--notional-pct", type=float, default=0.20)
+    parser.add_argument(
+        "--gross-notional-pct",
+        type=float,
+        default=None,
+        help="notional total como fracción del equity, repartido en partes iguales entre los símbolos",
+    )
     parser.add_argument("--rebalance-band", type=float, default=0.05)
     parser.add_argument("--state", default=str(STATE_FILE))
     parser.add_argument("--log", default=str(LOG_FILE))
@@ -258,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     config = CarryTraderConfig(
         symbols=symbols,
         target_notional_pct=args.notional_pct,
+        gross_notional_pct=args.gross_notional_pct,
         rebalance_band=args.rebalance_band,
         initial_equity=args.equity,
         state_path=Path(args.state),

@@ -78,3 +78,32 @@ def test_cycle_accrues_funding_only_after_first_run(tmp_path, monkeypatch):
     assert outcome2["funding_accrued"] == pytest.approx(2.0)
     assert venue.state["funding_collected"] == pytest.approx(2.0)
     assert venue.state["last_funding_time"] == future_ts
+
+
+def test_gross_notional_splits_evenly_across_symbols(tmp_path, monkeypatch):
+    symbols = ("AAAUSDT", "BBBUSDT")
+    monkeypatch.setattr(
+        carry_trader, "fetch_spot_prices", lambda syms: {"AAAUSDT": 100.0, "BBBUSDT": 100.0}
+    )
+    monkeypatch.setattr(
+        carry_trader, "fetch_perp_prices", lambda syms: {"AAAUSDT": 100.0, "BBBUSDT": 100.0}
+    )
+    monkeypatch.setattr(carry_trader, "fetch_funding_events", lambda symbol, start, end: {})
+
+    cfg = CarryTraderConfig(
+        symbols=symbols,
+        gross_notional_pct=0.80,
+        state_path=tmp_path / "carry_paper_11.json",
+        log_path=tmp_path / "carry_trader_11_log.jsonl",
+        initial_equity=10_000.0,
+    )
+    assert cfg.per_symbol_notional_pct() == pytest.approx(0.40)
+    assert CarryTraderConfig(symbols=symbols).per_symbol_notional_pct() == pytest.approx(0.20)
+
+    venue = CarryPaperVenue(cfg.state_path, initial_equity=10_000.0)
+    outcome = run_cycle(venue, cfg, now=datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc))
+    # 40% of 10,000 = 4,000 per symbol; at price 100 that is qty 40 each.
+    assert venue.state["spot"]["AAAUSDT"]["qty"] == pytest.approx(40.0)
+    assert venue.state["spot"]["BBBUSDT"]["qty"] == pytest.approx(40.0)
+    assert outcome["findings"] == []
+    assert any(action["type"] == "open" for action in outcome["actions"])

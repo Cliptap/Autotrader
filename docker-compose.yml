@@ -2,7 +2,7 @@ name: autotrader
 
 # Background services migrated from Windows Task Scheduler (no console windows).
 # Run:  docker compose up -d --build
-# Logs: docker compose logs -f trader|carry|social-feeds
+# Logs: docker compose logs -f trader|carry|carry-11|social-feeds
 # Stop: docker compose down
 x-service: &service
   build: .
@@ -20,6 +20,13 @@ services:
   carry:
     <<: *service
     command: python carry_trader.py run --interval-seconds 3600
+
+  carry-11:
+    <<: *service
+    command: >-
+      python carry_trader.py run --interval-seconds 3600
+      --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,ADAUSDT,BCHUSDT,DOGEUSDT,DOTUSDT,LINKUSDT,LTCUSDT,XRPUSDT
+      --gross-notional-pct 0.80 --state state/carry_paper_11.json --log state/carry_trader_11_log.jsonl
 
   social-feeds:
     <<: *service

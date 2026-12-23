@@ -10,8 +10,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 - **Fase actual**: P4.3 forward test paper (baseline TSMOM, desde 2026-12-21) +
   P2.4 variantes paper en paralelo (overlay, funding, combined, desde 2026-12-22)
-  + **P8.5 carry rebalanceado paper 4 símbolos (desde 2026-12-22)**; P8.7
-  (carry 11 símbolos) candidato para variante paper P8.5-bis.
+  + **P8.5 carry rebalanceado paper 4 símbolos (desde 2026-12-22)** +
+  **P8.5-bis carry 11 símbolos (desde 2026-12-23)** en estado aparte.
 - P0–P3 completos. P4.1, P4.2, P5.x, P6.0 y P6.1 completos.
 - **Procesos de fondo (Docker, desde 2026-12-23)**: `docker compose up -d`
   (ver `docs/autonomy.md`); Task Scheduler (`AutotraderPaperTrader`,
@@ -59,14 +59,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   de las 5 fichas de momentum ETF/acciones pasó los gates; no hay estrategia de
   acciones validada.
 - **Pendientes por calendario**: P4.3 hasta ~2027-01-18 (4 semanas); P2.4 hasta
-  ~2027-01-19 (4 semanas); P8.5 carry hasta ~2027-01-19 (4 semanas); P6.2
-  forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
+  ~2027-01-19 (4 semanas); P8.5 y P8.5-bis carry hasta ~2027-01-20 (4 semanas);
+  P6.2 forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
   hasta cumplir criterios de promoción.
-- **Próximo paso de research**: P8.7 candidato → **P8.5-bis** paper forward del
-  carry con 11 símbolos (mismo gross 80%, estado `state/carry_paper_11.json`,
-  sin tocar el forward de 4 en curso); P9.3 cerrado (no re-tunear). Próximos
-  hitos por calendario: P6.2 (~2027-01-04) y cierres de forward P4.3/P2.4/P8.5
-  (~2027-01-18/19).
+- **Próximo paso de research**: ninguno abierto; P8.7 candidato ya está en paper
+  (P8.5-bis, servicio `carry-11`), P9.3 cerrado (no re-tunear). Próximos hitos
+  por calendario: P6.2 (~2027-01-04) y cierres de forward P4.3/P2.4/P8.5/P8.5-bis
+  (~2027-01-18/20).
 - **Verificación**: suite completa 383 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
@@ -192,8 +191,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   margen mínimo 1.207, fees rebalanceo $740.29 (5994 trades), skew −14.4;
   intrabar high/low 0 brechas. Mejora Sharpe y DD vs 4 símbolos. Reporte:
   `research/reports/funding-carry-rebalanced-11-2026-12-23.md`. `carry.py`/CLI:
-  `--gross-notional-pct` reparte el gross entre N símbolos. **Siguiente**:
-  variante paper P8.5-bis con 11 pares (sin cambiar el forward de 4 en curso).
+  `--gross-notional-pct` reparte el gross entre N símbolos. **P8.5-bis iniciado
+  2026-12-23**: servicio Docker `carry-11`, estado aparte `state/carry_paper_11.json`
+  y log `state/carry_trader_11_log.jsonl`; 11 pares abiertos (gross 80.05%,
+  margen ~1.25x), comparación contra el forward de 4 (`carry`) sin tocarlo.
 
 ## P9 — Superficie de análisis y planning
 
