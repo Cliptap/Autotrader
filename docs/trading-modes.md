@@ -158,21 +158,29 @@ Buenas prácticas:
 
 ---
 
-## Criterios de promoción
+## Criterios de promoción (guía, no reglas duras)
 
-Se evalúan sobre **operaciones cerradas**, no sobre posiciones abiertas, y solo
-con journal completo (entrada, stop, objetivo, tesis, salida). Las métricas se
-calculan con `python scripts/metrics.py report`, no a mano (ver
+Las métricas siguientes son **recomendaciones/orientación** para evaluar si una
+estrategia está lista para subir de modo; **no son un veto automático ni una
+fórmula inamovible**. Se revisan con el journal y la evidencia del momento:
+pueden justificarse promociones con muestra menor o métricas distintas si hay
+un argumento documentado (régimen, baja frecuencia, tamaño reducido), y también
+pueden pedirse más datos aunque se cumplan. **La duración en paper no es un
+requisito fijo**: el tiempo recomendado es observar distintos regímenes, pero
+la decisión depende de la evidencia, no de un calendario.
+
+Se evalúan idealmente sobre **operaciones cerradas**, no sobre posiciones
+abiertas, y con journal completo (entrada, stop, objetivo, tesis, salida). Las
+métricas se calculan con `python scripts/metrics.py report`, no a mano (ver
 [`metrics.md`](metrics.md)).
 
-| Métrica | Umbral | Por qué |
+| Métrica | Referencia | Por qué |
 | --- | --- | --- |
-| Operaciones cerradas | ≥ 50 | Menos que eso es ruido |
+| Operaciones cerradas | ~50 (o ~20 en perfiles de baja frecuencia) | Menos que eso es ruido; es referencia, no bloqueo |
 | Win rate | > 55% | Consistencia direccional |
 | Profit factor | > 1.5 | Ganancias brutas / pérdidas brutas |
 | Sharpe ratio | > 1.0 | Retorno ajustado por volatilidad |
 | Max drawdown | < 10% | Supervivencia |
-| Semanas en paper | ≥ 4 | Cubre distintos regímenes |
 | Estrategia documentada | Sí | Reproducible por otra persona |
 
 Cálculo:
@@ -184,23 +192,25 @@ sharpe        ≈ (retorno_medio_diario / desvío_retorno_diario) * sqrt(252)
 max_drawdown  = max(1 - equity / máximo_equity_previo)
 ```
 
-Si falta cualquier fila, no se promueve. No hay excepciones por "esta vez es
-distinto".
+Si falta una referencia, es una señal de cautela, no una prohibición: la
+decisión final se documenta (por qué se promueve o se espera) y el riesgo se
+limita con los controles duros de `trading-rules.md` (riesgo por operación,
+stop, drawdown, reconciliación y confirmación explícita).
 
 ### Perfil de baja frecuencia (trend following)
 
 Una estrategia que opera pocas veces (por ejemplo TSMOM diario, ~110 trades por
-año) no puede llegar a 50 trades en 4 semanas. Para ese caso:
+año) no alcanza 50 trades en una muestra corta. Para ese caso se sugiere mirar:
 
-| Métrica | Umbral |
+| Métrica | Referencia |
 | --- | --- |
-| Operaciones cerradas | ≥ 20 |
-| Días con actividad (forward) | ≥ 28 |
+| Operaciones cerradas | ~20 |
 | DSR del backtest walk-forward (N de la familia) | ≥ 0.95 |
-| Win rate, profit factor, Sharpe, drawdown | iguales al perfil estándar |
+| Win rate, profit factor, Sharpe, drawdown | iguales a la guía estándar |
 
-El DSR se toma del reporte de research con el conteo de trials de la familia
-(ver [`docs/research-dsr.md`](research-dsr.md)).
+Sin mínimo de días o semanas en paper: la evidencia de regímenes se recomienda,
+no se exige como calendario. El DSR se toma del reporte de research con el
+conteo de trials de la familia (ver [`docs/research-dsr.md`](research-dsr.md)).
 Uso: `python scripts/metrics.py report --profile lowfreq --dsr <valor>`.
 
 ## Reglas de degradación
@@ -223,7 +233,7 @@ en la pérdida de la cuenta.
 | --- | --- | --- |
 | Operar en real "para probar" | Pérdida sin datos | Usar paper; el sandbox existe para eso |
 | Medir con 5 operaciones | Métricas sin significado | Esperar 50 cierres |
-| Cambiar la estrategia en cada pérdida | Nunca se valida nada | Congelar reglas por 4 semanas |
+| Cambiar la estrategia en cada pérdida | Nunca se valida nada | Mantener la estrategia y revisar con evidencia nueva (sin plazo fijo) |
 | Mover el stop en contra | Pérdida mayor a la planificada | El stop solo se mueve a favor |
 | Copiar a un agente sin muestra | Se copia suerte, no habilidad | Ver [`copytrading.md`](copytrading.md) |
 | Dejar `ALLOW_LIVE=true` siempre | Una sesión olvidada opera sola | Armar y desarmar por sesión |

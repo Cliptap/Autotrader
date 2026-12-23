@@ -185,7 +185,7 @@ calculables desde `data/social/*.jsonl` más `sources`:
    agrega algo **después** del filtro, no si acertó la dirección.
 4. **Verificación manda.** Métricas `verified_*` y `outcome_pct` observado
    pesan más que win rate autoreportado o popularidad.
-5. **Se degrada lo que no rinde.** Si en 4 semanas un feed no supera el filtro
+5. **Se degrada lo que no rinde.** Si un feed no supera el filtro tras un período de prueba razonable
    de accionabilidad/frescura o no aporta edge medido, baja de prioridad o se
    deja de consultar.
 

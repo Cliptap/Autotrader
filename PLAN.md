@@ -67,16 +67,19 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   AAPL existente intacto). **P9.3 cerrado sin promoción** el 2026-12-23: ninguna
   de las 5 fichas de momentum ETF/acciones pasó los gates; no hay estrategia de
   acciones validada.
-- **Pendientes por calendario**: P4.3 hasta ~2027-01-18 (4 semanas); P2.4 hasta
-  ~2027-01-19 (4 semanas); P8.5 y P8.5-bis carry hasta ~2027-01-20 (4 semanas);
-  P6.2 forward desde ~2027-01-04 (≥2 semanas de `stored_at` real). P7.1 bloqueado
-  hasta cumplir criterios de promoción.
+- **Hitos sugeridos (no reglas de calendario)**: revisión de P4.3 ~2027-01-18;
+  P2.4 ~2027-01-19; P8.5/P8.5-bis ~2027-01-20 (la duración en paper es
+  recomendación, no requisito); P6.2 forward desde ~2027-01-04 (≥2 semanas de
+  `stored_at` real, requisito de datos). P7.1: primera inversión live con
+  micro-capital $100 sujeta a evidencia y confirmación explícita (sin mínimo
+  de semanas en paper; criterios de promoción como guía).
 - **Próximo paso de research**: piloto de captura de order book/depth en curso
   (P10.4, Docker `orderbook`, `docs/orderbook-capture.md`) — acumular 4-6
   semanas y hacer análisis de viabilidad antes de ficha. P10.1 (stablecoins) y
   P10.3 (VRP DVOL) rechazados, no re-tunear; política DSR por familia
-  formalizada (`docs/research-dsr.md`). Próximos hitos por calendario: P6.2
-  (~2027-01-04) y cierres de forward P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
+  formalizada (`docs/research-dsr.md`). Hitos sugeridos (no bloqueantes): P6.2
+  (~2027-01-04, cuando haya datos) y revisiones de forward P4.3/P2.4/P8.5/
+  P8.5-bis (~2027-01-18/20); la evidencia manda, sin mínimo de semanas en paper.
 - **Verificación**: suite completa 444 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
@@ -108,8 +111,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (`--strategy tsmom|overlay|funding|combined|all`), con `paths_for()` y libros
   separados (`state/paper_<variante>.json`, `trades_<variante>.csv`,
   `trader_log_<variante>.jsonl`); `daily_brief.py` compara las variantes.
-  `AutotraderPaperTrader` corre `--strategy all` cada hora. Criterio de salida:
-  4 semanas en paper (~2027-01-19) con `reconcile.py` limpio.
+  `AutotraderPaperTrader` corre `--strategy all` cada hora. Revisión sugerida
+  ~2027-01-19 (sin mínimo obligatorio de semanas) con `reconcile.py` limpio.
 
 - [x] **P2.1** TSMOM Donchian ensemble + volatility targeting (`research/strategies/tsmom.py`)
 - [x] **P2.2** Benchmark vs buy-and-hold y barrido de parámetros (plateau en 1d: Sharpe 0,45–0,58; 1h rechazado)
@@ -127,7 +130,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 - [x] **P4.1** `trader.py` con `PaperVenue` + CCXT/Alpaca, idempotencia, registro automático de planes de stop
 - [x] **P4.2** Scheduler 24/7 documentado (Docker/systemd/Task Scheduler) + notificaciones ntfy
-- [ ] **P4.3** 4 semanas en paper/sandbox sin intervención; `reconcile.py` limpio
+- [ ] **P4.3** Operación forward en paper/sandbox sin intervención; `reconcile.py` limpio (la duración es recomendación, sin mínimo fijo)
   - Replay retrospectivo del executor (`scripts/replay_trader.py`): +12,94%, Sharpe 0,46, DD 10,14%, 139 cierres en journal, 0 días bloqueados. Consistente con el motor de research (+14,53%).
   - Forward test iniciado 2026-12-21 en paper local ($10,000, sin posiciones hasta
     que TSMOM detecte un breakout). Tarea horaria `AutotraderPaperTrader`;
@@ -187,8 +190,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (solo desde el primer run), rebalancea diario, chequea margen y liquida; tarea
   horaria `AutotraderCarryTrader` registrada, estado en `state/carry_paper.json`
   (4 pares abiertos, margen ~1.25x), log en `state/carry_trader_run.log`.
-  Criterio de salida: ~4 semanas en paper (~2027-01-19) con reconcile limpio,
-  comparando contra el backtest P8.4 (DD < 15%, 0 margin calls).
+  Revisión sugerida ~2027-01-19 (sin mínimo obligatorio de semanas) con
+  reconcile limpio, comparando contra el backtest P8.4 (DD < 15%, 0 margin calls).
 - [x] **P8.6** Reversión a la media intradía 1h/5m (ficha `meanrev-intraday`):
   rechazada (primaria −84.42%, Sharpe −2.21, DD 86.39%, WR 49.97%, PF 0.741;
   5m −90.71%, maker optimista −61.38%; 11 trials). Reporte:
@@ -295,4 +298,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
 
 ## P7 — Micro-capital $100
 
-- [ ] **P7.1** Activar live con caps estrictos solo si P4 y P5 cumplen los criterios de promoción
+- [ ] **P7.1** Primera inversión live con caps estrictos (micro-capital $100):
+  recomendación de esperar evidencia de P4/P5 y reconcile limpio; sin mínimo de
+  semanas en paper. Decisión explícita del usuario con confirmación y controles
+  duros de riesgo (2% por operación, stop, DD 10%, reconciliación).

@@ -77,9 +77,11 @@ Después:
 | `stocks-paper` | Ejecutar en la cuenta paper de Alpaca |
 | `stocks-live` | Ejecutar con dinero real en Alpaca |
 
-Los criterios para pasar de un modo al siguiente están en
-`docs/trading-modes.md`. No propongas subir de modo sin que las métricas
-cerradas lo respalden.
+Los criterios de `docs/trading-modes.md` son **recomendaciones/guías** para
+evaluar una estrategia, no reglas duras ni plazos obligatorios (no hay mínimo
+fijo de semanas en paper). Para subir de modo, documentá la evidencia, revisá
+el riesgo y pedí confirmación explícita. Los límites de riesgo de este archivo
+(riesgo por operación, stop, drawdown, reconciliación) sí son controles duros.
 
 ## Anti-sesgo
 

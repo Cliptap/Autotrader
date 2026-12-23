@@ -151,7 +151,7 @@ Sin registro, no hay DSR honesto.
 4. **Revisión adversarial**: leakage, supervivencia, sensibilidad de parámetros,
    regímenes.
 5. **Veredicto**: rechazar / iterar (anotando el trial) / promover a paper.
-6. **Paper forward** ≥ 4 semanas y 50 trades con journal.
+6. **Paper forward**: evidencia en paper con journal (tiempo y muestra son recomendaciones, no requisitos fijos).
 7. **Micro-capital** ($100) con caps estrictos y kill switch.
 
 ## 5. Capa de riesgo (código, no prompt)
@@ -210,9 +210,11 @@ revisión. Su calidad ayuda a escribir mejores hipótesis y backtests, pero:
 research → paper local (`trader.py` / `state/paper.json`) → sandbox (testnet) → micro-capital ($100) → escala
 ```
 
-Criterios para pasar de paper a real (los mismos de `trading-modes.md`): 50+
-trades cerrados, WR > 55%, PF > 1,5, Sharpe > 1, DSR ≥ 0,95, DD < 10%, 4+
-semanas, estrategia documentada y reconciliación limpia.
+Referencias para pasar de paper a real (guía de `trading-modes.md`, no reglas
+duras): ~50 trades cerrados (~20 en baja frecuencia), WR > 55%, PF > 1,5,
+Sharpe > 1, DSR ≥ 0,95, DD < 10%, estrategia documentada y reconciliación
+limpia. No hay mínimo obligatorio de semanas en paper; la decisión se documenta
+con la evidencia disponible.
 
 Con $100: riesgo 2% = $2 por trade, tope de posición $10. Binance spot exige
 mínimo ~$5–10 por orden; Alpaca con fracciones y sin comisión es más adecuado
@@ -243,7 +245,7 @@ no se avanza de fase sin cumplir su criterio de salida.
 | 1 | Motor de backtest v2: walk-forward, costos, DSR, PBO, regímenes, registro de trials | 0 | Reproduce un ejemplo conocido; test de lookahead pasa |
 | 2 | TSMOM Donchian ensemble + vol targeting vs buy-and-hold BTC | 1 | Reporte con DSR y PBO; veredicto registrado en trials |
 | 3 | Overlay de riesgo (vol targeting + Kelly fraccional + breakers) en `position_size.py` | 2 | Tests unitarios; caps siguen aplicando |
-| 4 | Strategy runner autónomo (`trader.py`) con `PaperVenue` + CCXT/Alpaca, planes de stop y scheduler | 3 | 4 semanas operando sin intervención en paper/sandbox; reconcile limpio |
+| 4 | Strategy runner autónomo (`trader.py`) con `PaperVenue` + CCXT/Alpaca, planes de stop y scheduler | 3 | Operación sin intervención en paper/sandbox con reconcile limpio (duración recomendada, no requisito) |
 | 5 | Agente supervisor headless (ficha + backtest + revisión diaria) | 4 | Una hipótesis evaluada por semana con veredicto |
 | 6 | Consenso / copy como señal medida (no auto-copy) | 1 | Reporte con costos y veredicto; sin auto-copy |
 | 7 | Micro-capital $100 | 4, 5 | Solo si se cumplen los criterios de promoción |

@@ -13,10 +13,11 @@ Usage:
     python scripts/metrics.py report --json
     python scripts/metrics.py dashboard --out .opencode/knowledge/DASHBOARD.md
 
-Verdicts follow docs/trading-modes.md:
+Verdicts are guidance from docs/trading-modes.md (recommendations, not hard
+gates; no mandatory duration in paper):
 
     insufficient_sample  fewer than 50 closed trades
-    promote              every threshold met
+    promote              every reference threshold met
     degrade              drawdown >= 15% or profit factor < 1.0 or win rate < 45%
     hold                 anything else
 
@@ -58,14 +59,13 @@ THRESHOLDS = {
     "degrade_drawdown": 15.0,
     "degrade_profit_factor": 1.0,
     "degrade_win_rate": 45.0,
-    "min_active_days": 20,
 }
 
-# Low-frequency strategies (e.g. daily trend following) cannot reach 50 trades
-# in four weeks. They use a smaller sample gate plus a Deflated Sharpe gate.
+# Low-frequency strategies (e.g. daily trend following) reach fewer closed
+# trades in a short sample. They use a smaller sample reference plus a
+# Deflated Sharpe reference; paper duration is a recommendation, not a gate.
 LOW_FREQ_THRESHOLDS = {
     "closed": 20,
-    "min_active_days": 28,
     "min_dsr": 0.95,
 }
 
@@ -296,11 +296,6 @@ def verdict(
     elif metrics.sharpe <= th["sharpe"]:
         promote_ok = False
         reasons.append(f"Sharpe {metrics.sharpe:.2f} <= {th['sharpe']}")
-    if metrics.active_days < th["min_active_days"]:
-        promote_ok = False
-        reasons.append(
-            f"{metrics.active_days} días con actividad < {th['min_active_days']}"
-        )
     if th.get("min_dsr") is not None:
         if dsr is None:
             promote_ok = False

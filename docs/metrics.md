@@ -53,17 +53,18 @@ cerrada. El drawdown es sobre esa curva, no sobre el mark-to-market.
 
 ## Veredicto
 
-`report` compara contra los umbrales de
-[`trading-modes.md`](trading-modes.md):
+`report` compara contra las referencias de
+[`trading-modes.md`](trading-modes.md). Es una **guía**, no una regla dura: no
+hay mínimo obligatorio de días/semanas en paper.
 
-| Veredicto | Condición |
+| Veredicto | Condición (referencia) |
 | --- | --- |
-| `insufficient_sample` | menos de 50 operaciones cerradas |
-| `promote` | WR > 55%, PF > 1.5, Sharpe > 1, DD < 10%, ≥ 20 días con actividad |
+| `insufficient_sample` | menos de 50 operaciones cerradas (o 20 en `--profile lowfreq`) |
+| `promote` | WR > 55%, PF > 1.5, Sharpe > 1, DD < 10% |
 | `degrade` | DD ≥ 15% o PF < 1.0 o WR < 45% |
 | `hold` | todo lo demás |
 
-`degrade` no es una opinión: es la señal de volver a paper.
+`degrade` no es una opinión: es la señal de volver a paper y revisar riesgo.
 
 ## Uso
 
@@ -103,7 +104,8 @@ se edita a mano y está en `.gitignore`.
 - **50 operaciones es el mínimo, no la meta.** Con 50 trades el intervalo de
   confianza del win rate sigue siendo ancho.
 - **Sharpe desde PnL diario aproxima.** Con pocos días con actividad el valor es
-  inestable; por eso el veredicto exige 20 días y no promueve sin él.
+  inestable; por eso se recomienda mirar varios días/semanas, pero no hay
+  mínimo obligatorio.
 - **Un mes bueno no es una estrategia.** El drawdown y el PF importan más que el
   retorno.
 - **El CSV puede mentir** si se cargan precios teóricos en lugar de fills. El

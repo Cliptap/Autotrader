@@ -150,9 +150,10 @@ El agente no recibe claves de ejecución real: solo lee y escribe markdown.
 
 ## Validación retrospectiva del executor (replay)
 
-El forward test de 4 semanas valida la operación en vivo (datos en tiempo real,
-reinicios, latencia, fills). Para validar el **código** del executor sin esperar
-semanas, se puede reproducir el histórico barra por barra:
+El forward test en paper valida la operación en vivo (datos en tiempo real,
+reinicios, latencia, fills); su duración es una recomendación, no un mínimo
+obligatorio. Para validar el **código** del executor sin esperar, se puede
+reproducir el histórico barra por barra:
 
 ```bash
 python scripts/replay_trader.py --interval 1d

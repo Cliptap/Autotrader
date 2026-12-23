@@ -214,6 +214,11 @@ def test_verdict_hold_when_mixed(tmp_path):
     assert decision == "hold"
 
 
+def test_promotion_has_no_mandatory_duration_gate():
+    assert "min_active_days" not in m.THRESHOLDS
+    assert "min_active_days" not in m.thresholds_for("lowfreq")
+
+
 def test_lowfreq_profile_requires_dsr_and_20_trades(tmp_path):
     path = write_journal(tmp_path / "trades.csv", series(30, 26, 100, -50))
     metrics = m.compute_metrics(m.load_trades(path), start_equity=100_000)
