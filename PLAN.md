@@ -84,6 +84,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   - P10.17 reversión cross-sectional mensual 20 ETFs `t-f2e2e790`
     **rechazada**: −67.22%, Sharpe −0.75, DD 70.15%, fees $1,787.94, DSR 0.003;
     SPY +611.70%, Sharpe 0.75, DD 51.94%. No re-tunear.
+  - P10.18 low-vol cross-sectional crypto 12 spot `t-c60e0a24` **rechazada por
+    DD**: +146.24%, Sharpe 0.98, DD 22.16% (>15%), 292 trades, fees $323.47,
+    DSR 0.995; BTC benchmark Sharpe 0.70/DD 76.63%. Near miss; no re-tunear.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -125,7 +128,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 491 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 493 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -518,6 +521,17 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `research/strategies/reversal.py`, `scripts/research_reversal.py`,
   `tests/test_reversal.py`; 491 tests pasan. También se restauró SPY/UUP a
   historia completa 2008 en cache (`trader.py` refresca macro desde 2008).
+- [x] **P10.18** Low-volatility cross-sectional en 12 crypto spot (ficha
+  `lowvol-crypto-2026-12-30.md`, trial `t-c60e0a24` **rechazado**, familia
+  nueva `lowvol_crypto_1d`): ranking por vol realizada 30d, long los 4 menores,
+  inverso a vol, covarianza 30d, vol target cartera 10%, max 0.5/activo,
+  rebalanceo mensual, fee 0.10%+slippage 0.05%; 2020-09-22→2026-12-20. Ret
+  +146.24%, Sharpe 0.98, DD **22.16%** (>15% falla gate), 292 trades, fees
+  $323.47, DSR 0.995; BTC +340.41%, Sharpe 0.70, DD 76.63%. Near miss; no se
+  prueba overlay/ventanas en esta corrida. Reporte:
+  `research/reports/lowvol-crypto-2026-12-30.md`. Infra:
+  `research/strategies/lowvol.py`, `scripts/research_lowvol.py`,
+  `tests/test_lowvol.py`; 493 tests pasan.
 
 ## P7 — Micro-capital $100
 
