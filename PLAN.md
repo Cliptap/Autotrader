@@ -96,6 +96,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     Near miss; no re-tunear.
   - P10.21 pairs BTC/ETH `t-7853a623` **rechazada**: −29.51%, Sharpe −0.65,
     DD 33.33%, 612 trades, fees $749.44, DSR 0.055; BTC Sharpe 0.70. No re-tunear.
+  - **P10.22 cartera equal-weight de 3 sleeves `t-14b3d131` candidate**: TSMOM
+    combinado + carry 11 + macro P10.15, 1/3 cada uno, rebalanceo mensual,
+    2020-09→2026-11: ret +46.28%, Sharpe **2.14**, DD **3.09%**, vol 2.90%,
+    DSR 1.000 (N=1); correlaciones 0.044/0.272/0.009; 5 bps rebalanceo casi
+    idéntico. Candidato para paper de cartera (no micro $100).
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -137,7 +142,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 498 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 501 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -570,6 +575,17 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   Reporte: `research/reports/pairs-btc-eth-2026-12-30.md`. Infra:
   `research/strategies/pairs.py`, `scripts/research_pairs.py`,
   `tests/test_pairs.py`; 498 tests pasan.
+- [x] **P10.22** Cartera equal-weight de tres sleeves supervivientes (ficha
+  `portfolio-sleeves-2026-12-30.md`, trial `t-14b3d131` **candidate**, familia
+  nueva `portfolio_sleeves_1d`): TSMOM combinado (`t-3eac3b52`), carry 11
+  (`t-72368609`) y macro P10.15 (`t-a5029a4a`), 1/3 cada uno, rebalanceo
+  mensual, ventana común 2020-09-23→2026-11-30 (2255 días). Ret +46.28%, Sharpe
+  **2.14**, DD **3.09%**, vol 2.90%, DSR 1.000 (N=1); correlaciones diarias
+  0.044/0.272/0.009; con 5bps de rebalanceo ret +46.26%, Sharpe 2.14, DD 3.09%.
+  Candidato para paper de cartera, no para el micro $100. Reporte:
+  `research/reports/portfolio-sleeves-2026-12-30.md`. Infra:
+  `research/portfolio.py`, `scripts/research_portfolio.py`,
+  `tests/test_portfolio.py`; 501 tests pasan.
 
 ## P7 — Micro-capital $100
 
