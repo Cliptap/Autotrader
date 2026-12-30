@@ -53,7 +53,7 @@ def read_env_file(path: Path) -> dict[str, str]:
     if not path.is_file():
         return out
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        raw = line.strip()
+        raw = line.strip().lstrip("\ufeff")
         if not raw or raw.startswith("#") or "=" not in raw:
             continue
         key, _, value = raw.partition("=")
@@ -63,6 +63,39 @@ def read_env_file(path: Path) -> dict[str, str]:
             value = value[1:-1]
         out[key] = value
     return out
+
+
+def load_live_profile(
+    live_file: Path | None = None,
+    root_env_file: Path | None = None,
+) -> dict[str, str]:
+    """Read live credentials from .env.micro_live, falling back to root .env.
+
+    Accepted names:
+    * .env.micro_live -> MICRO_LIVE_API_KEY / MICRO_LIVE_API_SECRET (preferred)
+    * workspace root .env -> binance_api_key / binance_api_secret (case-insensitive)
+    """
+    profile = read_env_file(live_file or LIVE_ENV_FILE)
+    if profile.get("MICRO_LIVE_API_KEY") and profile.get("MICRO_LIVE_API_SECRET"):
+        return {
+            "MICRO_LIVE_API_KEY": profile["MICRO_LIVE_API_KEY"],
+            "MICRO_LIVE_API_SECRET": profile["MICRO_LIVE_API_SECRET"],
+            "MICRO_LIVE_EXCHANGE": profile.get("MICRO_LIVE_EXCHANGE", "binance"),
+        }
+    root = read_env_file(root_env_file or (ROOT.parent / ".env"))
+    lowered = {key.lower(): value for key, value in root.items()}
+    api_key = profile.get("MICRO_LIVE_API_KEY") or lowered.get("binance_api_key", "")
+    secret = profile.get("MICRO_LIVE_API_SECRET") or lowered.get("binance_api_secret", "")
+    exchange = (
+        profile.get("MICRO_LIVE_EXCHANGE")
+        or lowered.get("micro_live_exchange")
+        or "binance"
+    )
+    return {
+        "MICRO_LIVE_API_KEY": api_key,
+        "MICRO_LIVE_API_SECRET": secret,
+        "MICRO_LIVE_EXCHANGE": exchange,
+    }
 
 
 def _iso(now: datetime | None = None) -> str:
@@ -229,16 +262,15 @@ class MicroVenue:
         load_env()
         self.live = bool(arm_live)
         if self.live:
-            profile = read_env_file(LIVE_ENV_FILE)
-            if not profile:
-                raise RuntimeError(
-                    "live profile .env.micro_live no existe o está vacío; "
-                    "copiá .env.micro_live.example y cargá claves trade-only"
-                )
+            profile = load_live_profile()
             api_key = profile.get("MICRO_LIVE_API_KEY", "")
             secret = profile.get("MICRO_LIVE_API_SECRET", "")
             if not api_key or not secret:
-                raise RuntimeError("MICRO_LIVE_API_KEY/MICRO_LIVE_API_SECRET faltantes en .env.micro_live")
+                raise RuntimeError(
+                    "credenciales live faltantes: completá .env.micro_live "
+                    "(MICRO_LIVE_API_KEY/MICRO_LIVE_API_SECRET) o el .env de root "
+                    "con binance_api_key/binance_api_secret (trade-only)"
+                )
             self.exchange_id = profile.get("MICRO_LIVE_EXCHANGE", "binance").lower()
             self.sandbox = False
         else:

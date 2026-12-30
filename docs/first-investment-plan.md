@@ -114,9 +114,10 @@ semana para dejar el camino operativo listo y decidir el candidato:
       reconciliación; **smoke test sandbox OK** (2026-12-23, ver
       `docs/micro-live-adapter.md`).
 - [ ] Credenciales live trade-only en `.env.micro_live` (template
-      `.env.micro_live.example`; lectura + spot trading, sin retiros),
+      `.env.micro_live.example`; lectura + spot trading, sin retiros) o en
+      `.env` root con `binance_api_key` + `binance_api_secret`;
       `python micro_trader.py live-check` en verde y cuenta live reconciliada;
-      `state/HALT` funcional.
+      `state/HALT` funcional. Estado 2026-12-30: falta el secret key.
 - [ ] Operación paper equivalente registrada en el journal (regla dura): la
       señal P10.6 está plana hoy (pesos 0), así que aún no hay operación.
 - [ ] `reconcile.py`/`reconcile_carry.py` limpios y plan de riesgo registrado

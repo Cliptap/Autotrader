@@ -87,7 +87,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   P10.1/P10.3 rechazados, no re-tunear; DSR por familia. Hitos sugeridos no
   bloqueantes: P6.2 (~2027-01-04) y revisiones de forward P4.3/P2.4/P8.5/
   P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 457 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 459 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-23
 

@@ -1,6 +1,13 @@
 from __future__ import annotations
 
-from micro_trader import MicroVenue, _as_bool, compute_targets, plan_orders, read_env_file
+from micro_trader import (
+    MicroVenue,
+    _as_bool,
+    compute_targets,
+    load_live_profile,
+    plan_orders,
+    read_env_file,
+)
 
 
 def test_compute_targets_caps_at_ten_dollars():
@@ -57,11 +64,36 @@ def test_read_env_file_parses_quotes_and_ignores_comments(tmp_path):
 
 def test_live_venue_requires_dedicated_profile(tmp_path, monkeypatch):
     monkeypatch.setattr("micro_trader.LIVE_ENV_FILE", tmp_path / "missing")
+    monkeypatch.setattr("micro_trader.ROOT", tmp_path / "scanner")
     try:
         MicroVenue(arm_live=True)
         raise AssertionError("expected RuntimeError for missing live profile")
     except RuntimeError as exc:
         assert "env.micro_live" in str(exc)
+
+
+def test_load_live_profile_falls_back_to_root_env(tmp_path):
+    live_file = tmp_path / "missing"
+    root_env = tmp_path / ".env"
+    root_env.write_text("binance_api_key=api_from_root\nbinance_api_secret=secret_from_root\n", encoding="utf-8")
+    profile = load_live_profile(live_file, root_env)
+    assert profile["MICRO_LIVE_API_KEY"] == "api_from_root"
+    assert profile["MICRO_LIVE_API_SECRET"] == "secret_from_root"
+    assert profile["MICRO_LIVE_EXCHANGE"] == "binance"
+
+    live_file.write_text(
+        "MICRO_LIVE_API_KEY=api_from_live\nMICRO_LIVE_API_SECRET=secret_from_live\n",
+        encoding="utf-8",
+    )
+    preferred = load_live_profile(live_file, root_env)
+    assert preferred["MICRO_LIVE_API_KEY"] == "api_from_live"
+    assert preferred["MICRO_LIVE_API_SECRET"] == "secret_from_live"
+
+
+def test_read_env_file_skips_bom_comment_line(tmp_path):
+    path = tmp_path / ".env"
+    path.write_text("\ufeff# comment line\nKEY=value\n", encoding="utf-8")
+    assert read_env_file(path) == {"KEY": "value"}
 
 
 def test_as_bool_accepts_ccxt_string_and_bool_values():
