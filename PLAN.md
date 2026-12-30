@@ -69,6 +69,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     5.55%/5.97%, 0 margin calls) pero cuestan retorno/Sharpe (36.7%/36.6%,
     Sharpe 3.06/3.11 vs baseline 40.67%, 3.32); no se recomienda reemplazar el
     carry 11 vigente. DSR diagnóstico 0.854.
+  - Nuevas líneas P10.12–P10.14 (2026-12-30): taker buy imbalance `t-7435bace`
+    **rechazado** (Sharpe 0.23, DD 40.37%, fees $3,395.63); funding timing
+    contrarian `t-10dc7de0` **rechazado** (Sharpe 0.66, DD 24.74%, DSR 0.948);
+    macro risk-on `t-050bd62b` **rechazado por DD** (17.08% > 15%; ret +236.23%,
+    Sharpe 1.13, DSR 0.998) — near miss, sin re-tune.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -110,7 +115,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 467 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 479 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -364,7 +369,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   diaria, tope $10/mín $5/stop −8%/target +16%, fee 0.10%+slippage 0.05%,
   estado `state/micro_paper.json` ($100 plano), journal
   `state/trades_micro_paper.csv`, log `state/micro_paper_log.jsonl`; tests
-  nuevos. Reporte: `research/reports/tsmom-micro-100-2026-12-23.md`; adapter:
+  nuevos. P10.12–P10.14 nuevas líneas de research **rechazadas** (order flow,
+  funding timing, macro regimen; este último cerca del gate con DD 17.08%).
+  Reporte: `research/reports/tsmom-micro-100-2026-12-23.md`; adapter:
   `docs/micro-live-adapter.md`.
 - [x] **P10.7** Stop loss dinámico sobre TSMOM combinado (ficha
   `tsmom-combined-dynamic-stop-2026-12-30.md`, trials `t-d6737f6f` fijo 8%,
@@ -418,6 +425,33 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   **`no_apto_para_paper`**. No se promueve ni se re-tunea. Reporte:
   `research/reports/tsmom-threshold5-robustness-2026-12-30.md`. Infra:
   `scripts/research_threshold5_robustness.py`; 467 tests pasan.
+- [x] **P10.12** Taker buy imbalance BTC/ETH/SOL/BNB spot 1d (ficha
+  `orderflow-taker-imbalance-2026-12-30.md`, trial `t-7435bace` **rechazado**,
+  familia nueva `orderflow_crypto_1d`): `imb=(2*taker_buy_base-volume)/volume`,
+  media 5d > 0, vol target 10%, next-open. Ret +17.76%, Sharpe 0.23, DD 40.37%,
+  1571 trades, fees $3,395.63, DSR 0.719; BTC Sharpe 0.70. Falla gates y
+  benchmark; no re-tunear. Reporte:
+  `research/reports/orderflow-taker-imbalance-2026-12-30.md`. Infra:
+  `research/orderflow.py`, `scripts/research_orderflow.py`,
+  `tests/test_orderflow.py`.
+- [x] **P10.13** Funding timing contrarian BTC/ETH/SOL/BNB spot 1d (ficha
+  `funding-timing-crypto-2026-12-30.md`, trial `t-10dc7de0` **rechazado**,
+  familia `funding_timing_crypto_1d`): funding diario suma 8h; media 3d <= 0
+  → long, si no cash; vol target 10%, next-open. Ret +71.99%, Sharpe 0.66,
+  DD 24.74%, 733 trades, fees $1,422.08, active_days 1485/2281, DSR 0.948;
+  BTC Sharpe 0.70. Falla DD, DSR y benchmark; no re-tunear. Reporte:
+  `research/reports/funding-timing-crypto-2026-12-30.md`. Infra:
+  `research/funding_timing.py`, `scripts/research_funding_timing.py`,
+  `tests/test_funding_timing.py`.
+- [x] **P10.14** Macro risk-on (SPY>SMA200 y UUP<SMA200) BTC/ETH/SOL/BNB spot
+  1d (ficha `macro-regime-crypto-2026-12-30.md`, trial `t-050bd62b`
+  **rechazado**, familia `macro_regime_crypto_1d`): Ret +236.23%, Sharpe 1.13,
+  DD **17.08%**, 385 trades, fees $997.97, active_days 606/2281, DSR 0.998;
+  BTC Sharpe 0.70. Pasa todo menos DD (<15%): **rechazo por gate**, near miss;
+  no re-tunear (ventanas/ETFs/overlays serían ficha nueva). Reporte:
+  `research/reports/macro-regime-crypto-2026-12-30.md`. Infra:
+  `research/macro_regime.py`, `scripts/research_macro_regime.py`,
+  `tests/test_macro_regime.py`; 479 tests pasan.
 
 ## P7 — Micro-capital $100
 
