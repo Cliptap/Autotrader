@@ -90,6 +90,10 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   - P10.19 low-vol crypto + filtro macro `t-f5156202` **rechazada por DD**:
     +80.60%, Sharpe 0.89, DD 16.66% (>15%), 94 trades, fees $88.53, DSR 0.993
     (N=2); BTC Sharpe 0.70/DD 76.63%. Near miss; no re-tunear.
+  - P10.20 low-vol crypto + overlay DD diario `t-59c106ef` **rechazada por DD**:
+    +92.29%, Sharpe 0.88, DD 16.11% (>15%), 247 trades, fees $176.23, risk_off
+    1432/2281 días, 9 switches, DSR 0.985 (N=3); BTC Sharpe 0.70/DD 76.63%.
+    Near miss; no re-tunear.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -131,7 +135,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 494 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 496 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -544,6 +548,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `research/reports/lowvol-macro-crypto-2026-12-30.md`. Infra:
   `research/strategies/lowvol_macro.py`, `scripts/research_lowvol_macro.py`,
   `tests/test_lowvol_macro.py`; 494 tests pasan.
+- [x] **P10.20** Low-vol crypto + overlay de drawdown diario (ficha
+  `lowvol-risk-overlay-2026-12-30.md`, trial `t-59c106ef` **rechazado**,
+  familia `lowvol_crypto_1d` N=3): base LowVol P10.18; overlay DD>=10% →
+  gross 50%, recovery DD<=5%, check diario al cierre, ejecución open siguiente.
+  Ret +92.29%, Sharpe 0.88, DD **16.11%** (>15% falla por 1.11 pp), 247 trades,
+  fees $176.23, risk_off 1432/2281 días, 9 switches, DSR 0.985; BTC Sharpe 0.70,
+  DD 76.63%. Near miss; no se prueban triggers/factores alternativos. Reporte:
+  `research/reports/lowvol-risk-overlay-2026-12-30.md`. Infra:
+  `research/lowvol_overlay.py`, `scripts/research_lowvol_overlay.py`,
+  `tests/test_lowvol_overlay.py`; 496 tests pasan.
 
 ## P7 — Micro-capital $100
 
