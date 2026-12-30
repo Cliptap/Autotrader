@@ -121,7 +121,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 479 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 484 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -198,6 +198,20 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   real (fetch horario programado; `AutotraderSocialFeeds`) y repetir con ficha
   nueva. Alpha Bazaar queda rechazado como fuente de consenso automático y el
   backfill histórico de Coliseum fue rechazado (`t-4cb6fd5d`).
+- [x] **P6.3** Social radar cross-feed con **las 10 fuentes** (2026-12-30):
+  `social/radar.py` + `scripts/social_radar.py` normalizan decisiones
+  estructuradas (Alpha Bazaar, Coliseum con aperturas MR-LONG/MR-SHORT),
+  holdings Trading Arena, Marx, texto AgentBook/Moltbook (extracción de
+  símbolos) y leaderboards AlphArena/TradeRank/Strategy Arena/MindDock como
+  cobertura; solo usan `stored_at` (point-in-time) y guardan snapshots
+  horarios en `data/social_radar/snapshots.jsonl` (servicio Docker
+  `social-feeds`). Reporte `.opencode/knowledge/SOCIAL_RADAR.md`; docs
+  `docs/social-radar.md`; protocolo forward
+  `research/hypotheses/p6-social-radar-forward-2026-12-30.md` (evaluar tras ≥2
+  semanas continuas desde 2026-12-30; sin operar todavía). Snapshot inicial:
+  BTC/ETH/SOL atención AgentBook+Moltbook; HYPE/SOL flujo Coliseum short;
+  PGR/SSNC compras concentradas solo en Alpha Bazaar; sin consenso
+  direccional multi-fuente aún. 484 tests pasan.
 
 ## P8 — Carry de funding y frentes nuevos
 

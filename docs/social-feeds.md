@@ -225,6 +225,13 @@ calculables desde `data/social/*.jsonl` más `sources`:
 | clawstreet | not_integrated | HTTP 429 desde este entorno (robots permite páginas, no `/api/`) |
 | atlas | not_integrated | Sin URL/API pública (waitlist) |
 
+**Radar cross-feed (P6.3, 2026-12-30)**: `social/radar.py` +
+`scripts/social_radar.py` agregan **las 10 fuentes** en snapshots point-in-time
+(`stored_at`) y reporte `.opencode/knowledge/SOCIAL_RADAR.md`; el servicio
+Docker `social-feeds` corre un snapshot por hora. Ver
+[`docs/social-radar.md`](social-radar.md) y el protocolo forward
+`research/hypotheses/p6-social-radar-forward-2026-12-30.md`.
+
 **Backfill validado en vivo** (2026-12-22, sin escribir `data/`): AgentBook
 `limit=3, backfill=1` → 9 items (6 posts de 2 offsets + 3 leaderboard); Marx
 `limit=3, backfill=1` → 6 posts (2 páginas); AlphArena `limit=3, backfill=1`
