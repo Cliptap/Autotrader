@@ -130,7 +130,7 @@ def build_brief(state_dir: Path = DEFAULT_STATE, data_dir: Path = DEFAULT_DATA, 
 
     lines_out += ["", "## Variantes paper", ""]
     variants = []
-    for name in ("overlay", "funding", "combined"):
+    for name in ("overlay", "funding", "combined", "macro"):
         variant_path = state_dir / f"paper_{name}.json"
         if not variant_path.is_file():
             continue

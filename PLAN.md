@@ -17,7 +17,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (ver `docs/autonomy.md`); Task Scheduler (`AutotraderPaperTrader`,
   `AutotraderCarryTrader`, `AutotraderSocialFeeds`) quedó **deshabilitado**.
   - `trader`: `trader.py run --interval-seconds 3600 --strategy all` (paper
-    baseline + overlay/funding/combined, libros `state/paper*.json`).
+    baseline + overlay/funding/combined + **macro P10.15**, libros
+    `state/paper*.json`; `macro` refresca SPY/UUP una vez por día).
   - `carry`: `carry_trader.py run --interval-seconds 3600` (P8.5).
   - `social-feeds`: `scripts/social_feeds.py fetch --source all --limit 25` horario.
 - **Research con veredicto** (registro en `research/trials.jsonl`; reportes en
@@ -467,7 +468,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   paper (follow-up post-hoc de P10.14). Reporte:
   `research/reports/macro-regime-portfolio-overlay-2026-12-30.md`. Infra:
   `research/macro_regime.py` (`MacroRegimePortfolioStrategy`),
-  `scripts/research_macro_portfolio.py`, test nuevo.
+  `scripts/research_macro_portfolio.py`, test nuevo. **Forward paper iniciado
+  2026-12-30** en el servicio Docker `trader --strategy all`: libro
+  `state/paper_macro.json` ($10,000 plano, sin posición porque UUP>SMA200 el
+  2026-12-29), journal `trades_macro.csv`, log `trader_log_macro.jsonl`; sin
+  stops, umbral 2%; SPY/UUP se refrescan una vez por día desde Yahoo.
 - [x] **P10.16** Robustez de P10.15 (ficha
   `macro-regime-portfolio-robustness-2026-12-30.md`): diagnóstico sin trial
   nuevo. Costos ×2: +55.27%, Sharpe 1.21, DD 6.84%, fees $300.90 (pasa);

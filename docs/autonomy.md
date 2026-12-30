@@ -8,7 +8,7 @@ qué corre, cómo programarlo, cómo se avisa y cómo se frena.
 | Proceso | Cadencia | Qué hace |
 | --- | --- | --- |
 | `trader.py` | Cierre de vela (1h o 1d) | Evalúa TSMOM y variantes paper, rebalancea, abre/cierra y escribe journal |
-| `trader.py --strategy all` | Cada hora (Docker `trader`) | Corre baseline + overlay + funding + combined en libros separados |
+| `trader.py --strategy all` | Cada hora (Docker `trader`) | Corre baseline + overlay + funding + combined + **macro** (P10.15: SPY/UUP SMA200 + vol de cartera) en libros separados |
 | `carry_trader.py --once` | Cada hora (Docker `carry`) | Carry de funding rebalanceado paper (P8.5), 4 pares delta-neutral |
 | `carry_trader.py --once` (11 símbolos) | Cada hora (Docker `carry-11`) | Carry P8.5-bis con 11 perpetuos, gross 80%/11, estado `carry_paper_11.json` |
 | `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
@@ -72,6 +72,11 @@ docker compose down               # frenar todo (los contenedores se auto-reinic
 
 - `restart: unless-stopped` + Docker Desktop al iniciar sesión mantienen los
   servicios arriba; los ciclos son idempotentes (estado en `state/`).
+- `macro` (P10.15) usa `state/paper_macro.json`, `trades_macro.csv` y
+  `trader_log_macro.jsonl`; sin stops discrecionales (rebalanceo puro), umbral
+  2%, y refresca el cache diario de SPY/UUP desde Yahoo una vez por día. Si el
+  cache no se puede actualizar pero existe, usa el último disponible; si no hay
+  cache, ese ciclo macro se saltea sin afectar a los otros libros.
 - Los logs van al driver de Docker (`docker compose logs`); `trader_run.log` y
   `carry_trader_run.log` quedaron como archivos del scheduler anterior.
 - No requiere claves: el paper usa APIs públicas y `.env` (montado por bind).

@@ -45,7 +45,13 @@ from research.strategies.tsmom_filters import (  # noqa: E402
     TsmomFundingFilter,
     TsmomFundingParams,
 )
+from research.macro_regime import (  # noqa: E402
+    MacroRegimeParams,
+    MacroRegimePortfolioStrategy,
+    load_trend_by_day,
+)
 from research.strategies.tsmom_overlay import TsmomOverlayParams, TsmomPortfolioOverlay  # noqa: E402
+from research.stocks import sync_stock_history  # noqa: E402
 from risk_controls import entry_gates  # noqa: E402
 
 STATE_DIR = ROOT / "state"
@@ -53,7 +59,9 @@ PAPER_FILE = STATE_DIR / "paper.json"
 JOURNAL_FILE = STATE_DIR / "trades.csv"
 HALT_FILE = STATE_DIR / "HALT"
 LOG_FILE = STATE_DIR / "trader_log.jsonl"
-PAPER_STRATEGIES = ("tsmom", "overlay", "funding", "combined")
+PAPER_STRATEGIES = ("tsmom", "overlay", "funding", "combined", "macro")
+DATA_DIR = ROOT / "data" / "history"
+MACRO_SYMBOLS = ("SPY", "UUP")
 FUNDING_DIR = ROOT / "data" / "history" / "funding"
 FUNDING_API = "https://fapi.binance.com/fapi/v1/fundingRate"
 
@@ -94,6 +102,7 @@ class TraderConfig:
     drawdown_limit_pct: float = 15.0
     venue: str = "paper"
     dry_run: bool = False
+    use_stops: bool = True
 
 
 @dataclass
@@ -435,7 +444,48 @@ def _overlay_params(config: TraderConfig) -> TsmomOverlayParams:
     )
 
 
+def _ensure_macro_cache(data_dir: Path, now: datetime | None = None) -> None:
+    today = (now or utcnow()).date()
+    paths = [data_dir / "klines" / "stocks" / symbol / "1d.csv" for symbol in MACRO_SYMBOLS]
+    fresh = all(
+        path.is_file()
+        and datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).date() >= today
+        for path in paths
+    )
+    if fresh:
+        return
+    report = sync_stock_history(
+        list(MACRO_SYMBOLS), data_dir, "2020-01-01", today.isoformat(), refresh=True
+    )
+    errors = {symbol: value for symbol, value in report.items() if isinstance(value, str)}
+    if errors and any(not path.is_file() for path in paths):
+        raise RuntimeError(f"no se pudo actualizar el cache macro: {errors}")
+
+
+def _build_macro_strategy(
+    config: TraderConfig,
+    data_dir: Path | None = None,
+    refresh: bool = True,
+    now: datetime | None = None,
+) -> MacroRegimePortfolioStrategy:
+    directory = Path(data_dir or DATA_DIR)
+    if refresh:
+        _ensure_macro_cache(directory, now=now)
+    spy_trend = load_trend_by_day(directory / "klines" / "stocks" / "SPY" / "1d.csv", 200)
+    uup_trend = load_trend_by_day(directory / "klines" / "stocks" / "UUP" / "1d.csv", 200)
+    params = MacroRegimeParams(
+        vol_window=config.vol_window,
+        vol_target=config.vol_target,
+        periods_per_year=365.0,
+        max_weight=config.max_weight,
+        max_total_weight=config.max_total_weight,
+    )
+    return MacroRegimePortfolioStrategy(config.symbols, spy_trend, uup_trend, params)
+
+
 def build_strategy(config: TraderConfig):
+    if config.strategy == "macro":
+        return _build_macro_strategy(config)
     base_params = _base_tsmom_params(config)
     if config.strategy == "tsmom":
         return Tsmom(config.symbols, base_params)
@@ -489,28 +539,29 @@ def run_cycle(
         venue.update_peak(equity)
 
     # 1. Paper stops and targets (live positions are protected by risk_engine).
-    for symbol, position in list(venue.positions().items()):
-        price = prices.get(symbol)
-        if price is None:
-            continue
-        stop = position.get("stop")
-        target = position.get("target")
-        reason = ""
-        if stop is not None and price <= float(stop):
-            reason = "stop"
-        elif target is not None and price >= float(target):
-            reason = "target"
-        if not reason:
-            continue
-        if config.dry_run:
-            actions.append({"type": "sell", "symbol": symbol, "reason": reason, "qty": position["qty"], "dry_run": True})
-            continue
-        trade = venue.sell(symbol, float(position["qty"]), price, reason=reason)
-        if trade:
-            _append_journal(paths.journal, position, trade, symbol, now=now, thesis=config.strategy)
-            _log(paths.log, "close", now=now, symbol=symbol, reason=reason, price=price, qty=trade["qty"], pnl=round(trade["pnl"], 2))
-            actions.append({"type": "sell", "symbol": symbol, "reason": reason, "qty": trade["qty"]})
-            notify(f"Venta {symbol}", f"{reason} @ {price:.6g} · PnL {trade['pnl']:+.2f}")
+    if config.use_stops:
+        for symbol, position in list(venue.positions().items()):
+            price = prices.get(symbol)
+            if price is None:
+                continue
+            stop = position.get("stop")
+            target = position.get("target")
+            reason = ""
+            if stop is not None and price <= float(stop):
+                reason = "stop"
+            elif target is not None and price >= float(target):
+                reason = "target"
+            if not reason:
+                continue
+            if config.dry_run:
+                actions.append({"type": "sell", "symbol": symbol, "reason": reason, "qty": position["qty"], "dry_run": True})
+                continue
+            trade = venue.sell(symbol, float(position["qty"]), price, reason=reason)
+            if trade:
+                _append_journal(paths.journal, position, trade, symbol, now=now, thesis=config.strategy)
+                _log(paths.log, "close", now=now, symbol=symbol, reason=reason, price=price, qty=trade["qty"], pnl=round(trade["pnl"], 2))
+                actions.append({"type": "sell", "symbol": symbol, "reason": reason, "qty": trade["qty"]})
+                notify(f"Venta {symbol}", f"{reason} @ {price:.6g} · PnL {trade['pnl']:+.2f}")
 
     equity = venue.equity(prices)
 
@@ -561,13 +612,18 @@ def run_cycle(
             if config.dry_run:
                 actions.append({"type": "buy", "symbol": symbol, "qty": delta / price, "dry_run": True})
                 continue
-            stop = price * (1 - config.stop_pct / 100)
-            target_price = price * (1 + config.stop_pct * config.target_r / 100)
+            stop = price * (1 - config.stop_pct / 100) if config.use_stops else None
+            target_price = price * (1 + config.stop_pct * config.target_r / 100) if config.use_stops else None
             trade = venue.buy(symbol, delta, price, stop=stop, target=target_price, now=now)
             if trade:
                 _log(paths.log, "buy", now=now, symbol=symbol, qty=trade["qty"], price=trade["price"], stop=stop, target=target_price)
                 actions.append({"type": "buy", "symbol": symbol, "qty": trade["qty"]})
-                notify(f"Compra {symbol}", f"@ {trade['price']:.6g} · stop {stop:.6g}")
+                stop_text = f"{stop:.6g}" if stop is not None else "no-stop"
+                target_text = f"{target_price:.6g}" if target_price is not None else "no-target"
+                notify(
+                    f"Compra {symbol}",
+                    f"@ {trade['price']:.6g} · stop {stop_text} · target {target_text}",
+                )
 
     if hasattr(venue, "save") and not config.dry_run:
         venue.save()
@@ -635,6 +691,8 @@ def main(argv: list[str] | None = None) -> int:
             funding_multiplier=args.funding_multiplier,
             venue=args.venue,
             dry_run=args.dry_run,
+            use_stops=strategy != "macro",
+            rebalance_threshold=0.02 if strategy == "macro" else 0.01,
         )
         paths = paths_for(strategy)
         if args.venue == "paper":
@@ -650,8 +708,12 @@ def main(argv: list[str] | None = None) -> int:
 
     while True:
         for config, paths, venue in runners:
-            outcome = run_cycle(venue, ccxt_feed, config, paths=paths)
             prefix = f"[{config.strategy}] " if len(runners) > 1 else ""
+            try:
+                outcome = run_cycle(venue, ccxt_feed, config, paths=paths)
+            except Exception as exc:  # noqa: BLE001 - keep other paper books running
+                print(f"{prefix}[{iso()}] error: {type(exc).__name__}: {exc}")
+                continue
             print(
                 f"{prefix}[{iso()}] equity={outcome['equity']} "
                 f"acciones={len(outcome['actions'])} bloqueos={outcome['blocked']}"

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 import trader
 from research.engine import Bar
+from research.stocks import write_bars_csv
 from trader import PaperVenue, Paths, TraderConfig, run_cycle
 
 
@@ -91,7 +94,7 @@ def test_paths_for_variants_separates_files():
     assert base.paper_file().name == "paper.json"
     assert base.journal.name == "trades.csv"
     assert base.log.name == "trader_log.jsonl"
-    for name in ("overlay", "funding", "combined"):
+    for name in ("overlay", "funding", "combined", "macro"):
         paths = trader.paths_for(name)
         assert paths.paper_file().name == f"paper_{name}.json"
         assert paths.journal.name == f"trades_{name}.csv"
@@ -157,6 +160,56 @@ def test_stop_closes_position_and_writes_journal(tmp_path):
     journal = paths.journal.read_text(encoding="utf-8")
     assert "stop" in journal
     assert "tsmom" in journal
+
+
+def test_build_macro_strategy_and_cycle_without_stops(tmp_path):
+    data_dir = Path(tmp_path) / "data"
+    start_ms = 1_700_000_000_000
+    day_ms = 86_400_000
+    macro_start = start_ms - 260 * day_ms
+    spy_bars = [
+        Bar(
+            timestamp=macro_start + index * day_ms,
+            open=100.0 + index,
+            high=100.0 + index,
+            low=100.0 + index,
+            close=100.0 + index,
+            volume=1.0,
+            available_at=macro_start + (index + 1) * day_ms,
+        )
+        for index in range(300)
+    ]
+    uup_bars = [
+        Bar(
+            timestamp=macro_start + index * day_ms,
+            open=1000.0 - index,
+            high=1000.0 - index,
+            low=1000.0 - index,
+            close=1000.0 - index,
+            volume=1.0,
+            available_at=macro_start + (index + 1) * day_ms,
+        )
+        for index in range(300)
+    ]
+    write_bars_csv(data_dir / "klines" / "stocks" / "SPY" / "1d.csv", spy_bars)
+    write_bars_csv(data_dir / "klines" / "stocks" / "UUP" / "1d.csv", uup_bars)
+    config = make_config(
+        strategy="macro",
+        symbols=["BTC/USDT"],
+        vol_window=5,
+        vol_target=1.0,
+        max_weight=0.5,
+        rebalance_threshold=0.02,
+        use_stops=False,
+    )
+    strategy = trader._build_macro_strategy(config, data_dir=data_dir, refresh=False)
+    paths = trader.paths_for("macro", state_dir=tmp_path)
+    venue = make_venue(paths, config)
+    outcome = run_cycle(venue, feed_from(UP), config, paths, strategy=strategy)
+    assert any(action["type"] == "buy" for action in outcome["actions"])
+    position = venue.positions()["BTC/USDT"]
+    assert position["stop"] is None
+    assert position["target"] is None
 
 
 def test_rebalance_sells_when_signal_disappears(tmp_path):
