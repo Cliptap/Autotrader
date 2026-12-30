@@ -723,6 +723,17 @@ def main(argv: list[str] | None = None) -> int:
                     f"  {prefix}{action['type']} {action['symbol']} {action.get('reason', '')} "
                     f"qty={action.get('qty', 0):.8g}"
                 )
+        if args.venue == "paper" and not args.dry_run:
+            try:
+                import portfolio_paper
+
+                portfolio = portfolio_paper.run_once()
+                print(
+                    f"[portfolio] [{iso()}] equity={portfolio['equity']:.2f} "
+                    f"rebalanced={portfolio['rebalanced']}"
+                )
+            except Exception as exc:  # noqa: BLE001 - portfolio tracker must not stop sleeves
+                print(f"[portfolio] [{iso()}] error: {type(exc).__name__}: {exc}")
         if args.command != "run":
             break
         time.sleep(args.interval_seconds)

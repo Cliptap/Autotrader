@@ -142,7 +142,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 501 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 502 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -585,7 +585,12 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   Candidato para paper de cartera, no para el micro $100. Reporte:
   `research/reports/portfolio-sleeves-2026-12-30.md`. Infra:
   `research/portfolio.py`, `scripts/research_portfolio.py`,
-  `tests/test_portfolio.py`; 501 tests pasan.
+  `tests/test_portfolio.py`; 501 tests pasan. **Forward paper iniciado
+  2026-12-30**: tracker `portfolio_paper.py` integrado al final de cada ciclo
+  paper de `trader.py` (Docker `trader`), libro `state/portfolio_paper.json`
+  ($10,000, 1/3 por sleeve), log `state/portfolio_paper_log.jsonl`, histórico
+  `state/portfolio_paper_history.csv`; primer ciclo rebalanceado y corriendo;
+  502 tests pasan.
 
 ## P7 — Micro-capital $100
 

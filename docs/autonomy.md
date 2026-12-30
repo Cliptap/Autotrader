@@ -77,6 +77,13 @@ docker compose down               # frenar todo (los servicios long-running se a
   2%, y refresca el cache diario de SPY/UUP desde Yahoo una vez por día. Si el
   cache no se puede actualizar pero existe, usa el último disponible; si no hay
   cache, ese ciclo macro se saltea sin afectar a los otros libros.
+- **Cartera P10.22**: al final de cada ciclo paper de `trader.py` (y también
+  standalone con `python portfolio_paper.py`) se actualiza el tracker virtual
+  `portfolio_paper`: lee la equity de `paper_combined.json`, `carry_paper_11.json`
+  y `paper_macro.json`, mantiene 1/3 por sleeve y rebalancea el primer ciclo de
+  cada mes UTC. Estado `state/portfolio_paper.json`, log
+  `state/portfolio_paper_log.jsonl`, histórico `state/portfolio_paper_history.csv`.
+  No modifica los libros subyacentes ni envía órdenes.
 - Los logs van al driver de Docker (`docker compose logs`); `trader_run.log` y
   `carry_trader_run.log` quedaron como archivos del scheduler anterior.
 - No requiere claves: el paper usa APIs públicas y `.env` (montado por bind).
