@@ -9,11 +9,17 @@ research model, not an executable two-leg venue module.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from research.data import load_funding
-from research.metrics import kurtosis, performance, returns_from_equity, sharpe_per_period, skewness
+from research.metrics import (
+    kurtosis,
+    performance,
+    returns_from_equity,
+    sharpe_per_period,
+    skewness,
+)
 
 
 @dataclass(frozen=True)
@@ -34,7 +40,7 @@ def daily_funding(directory: Path, symbols: tuple[str, ...] | list[str]) -> dict
         rates = load_funding(Path(directory) / f"{symbol}.csv")
         by_day: dict[date, float] = {}
         for timestamp_ms, rate in rates.items():
-            day = datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc).date()
+            day = datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC).date()
             by_day[day] = by_day.get(day, 0.0) + float(rate)
         out[symbol.upper()] = by_day
     return out
@@ -136,10 +142,18 @@ class CarryBasisConfig:
     rebalance: bool = False
     rebalance_band: float = 0.05
     intrabar: bool = False
+    # Optional portfolio-level risk overlay (P10.10). Requires rebalance=True.
+    risk_overlay: str = "none"  # none | drawdown | vol
+    drawdown_trigger: float = 0.04
+    drawdown_recovery: float = 0.02
+    vol_window: int = 20
+    vol_trigger: float = 0.03
+    vol_recovery: float = 0.025
+    deleverage_factor: float = 0.5
 
 
 def _bars_by_day(bars: list) -> dict[date, object]:
-    return {datetime.fromtimestamp(bar.timestamp / 1000, tz=timezone.utc).date(): bar for bar in bars}
+    return {datetime.fromtimestamp(bar.timestamp / 1000, tz=UTC).date(): bar for bar in bars}
 
 
 def _rebalance_pairs(
@@ -150,21 +164,23 @@ def _rebalance_pairs(
     perp_maps: dict[str, dict[date, object]],
     day: date,
     config: CarryBasisConfig,
+    target_notional_pct: float | None = None,
 ) -> tuple[float, float, int]:
     """Rebalance each pair toward target notional % of current equity.
 
     Symmetric: trims or adds both legs (spot long + perp short) to keep the
-    perp notional at ``config.target_notional_pct`` of current equity and stay
-    delta-neutral. Only trades when the relative qty deviation exceeds
-    ``config.rebalance_band``. Returns ``(cash, fees, trades)``.
+    perp notional at the target % of current equity and stay delta-neutral.
+    Only trades when the relative qty deviation exceeds ``rebalance_band``.
+    Returns ``(cash, fees, trades)``.
     """
     fees = 0.0
     trades = 0
+    target_pct = config.target_notional_pct if target_notional_pct is None else target_notional_pct
     for symbol, pos in positions.items():
         perp_close = float(perp_maps[symbol][day].close)
         spot_close = float(spot_maps[symbol][day].close)
         qty = pos["qty"]
-        target_notional = equity * config.target_notional_pct
+        target_notional = equity * target_pct
         target_qty = target_notional / perp_close if perp_close > 0 else 0.0
         if qty <= 0 or abs(target_qty - qty) / qty <= config.rebalance_band:
             continue
@@ -210,6 +226,12 @@ def simulate_carry_basis(
     symbols = [symbol.upper() for symbol in config.symbols]
     if not symbols:
         raise ValueError("sin símbolos")
+    if config.risk_overlay not in ("none", "drawdown", "vol"):
+        raise ValueError(f"risk_overlay inválido: {config.risk_overlay}")
+    if config.risk_overlay != "none" and not config.rebalance:
+        raise ValueError("risk_overlay requiere rebalance=True")
+    if not 0.0 < config.deleverage_factor <= 1.0:
+        raise ValueError("deleverage_factor debe estar en (0, 1]")
     spot_maps = {symbol: _bars_by_day(spot_series.get(symbol, [])) for symbol in symbols}
     perp_maps = {symbol: _bars_by_day(perp_series.get(symbol, [])) for symbol in symbols}
     missing_spot = [symbol for symbol in symbols if not spot_maps[symbol]]
@@ -257,7 +279,7 @@ def simulate_carry_basis(
         perp_notional = sum(positions[s]["qty"] * float(perp_maps[s][day].close) for s in symbols)
         return cash + spot_value + perp_unreal, spot_value, perp_notional
 
-    equity, spot_value, perp_notional = market_equity(first)
+    equity, _spot_value, perp_notional = market_equity(first)
     initial_margin = config.initial_margin_rate * perp_notional
     if equity < initial_margin:
         raise ValueError(f"margen inicial insuficiente: equity {equity:.2f} < {initial_margin:.2f}")
@@ -278,6 +300,11 @@ def simulate_carry_basis(
     funding_observed_days = 0
     positive_funding_days = 0
     flat_after_liquidation = False
+    peak_equity = config.initial_equity
+    risk_off = False
+    risk_off_days = 0
+    risk_off_switches = 0
+    realized_returns: list[float] = []
 
     for index, day in enumerate(days):
         if flat_after_liquidation:
@@ -322,7 +349,7 @@ def simulate_carry_basis(
             daily_flows.append(equity - equity_curve[-2])
             break
 
-        equity, spot_value, perp_notional = market_equity(day)
+        equity, _spot_value, perp_notional = market_equity(day)
 
         if config.intrabar:
             worst_spot = sum(positions[s]["qty"] * float(spot_maps[s][day].low) for s in symbols)
@@ -335,9 +362,34 @@ def simulate_carry_basis(
             if worst_notional > 0 and worst_equity < config.maintenance_margin_rate * worst_notional:
                 intrabar_breach_days += 1
 
+        if config.risk_overlay != "none":
+            previous_close_equity = equity_curve[-1]
+            if config.risk_overlay == "drawdown":
+                drawdown = 1.0 - equity / peak_equity if peak_equity > 0 else 0.0
+                if not risk_off and drawdown >= config.drawdown_trigger:
+                    risk_off = True
+                    risk_off_switches += 1
+                elif risk_off and drawdown <= config.drawdown_recovery:
+                    risk_off = False
+                    risk_off_switches += 1
+            elif config.risk_overlay == "vol" and index > 0 and previous_close_equity > 0:
+                realized_returns.append(equity / previous_close_equity - 1.0)
+                if len(realized_returns) >= config.vol_window:
+                    window = realized_returns[-config.vol_window :]
+                    mean = sum(window) / len(window)
+                    var = sum((value - mean) ** 2 for value in window) / (len(window) - 1)
+                    realized_vol = (var ** 0.5) * (365.0 ** 0.5)
+                    if not risk_off and realized_vol >= config.vol_trigger:
+                        risk_off = True
+                        risk_off_switches += 1
+                    elif risk_off and realized_vol <= config.vol_recovery:
+                        risk_off = False
+                        risk_off_switches += 1
+
+        target_pct = config.target_notional_pct * (config.deleverage_factor if risk_off else 1.0)
         if config.rebalance and equity > 0:
             cash, rebalance_fees, trades = _rebalance_pairs(
-                positions, cash, equity, spot_maps, perp_maps, day, config
+                positions, cash, equity, spot_maps, perp_maps, day, config, target_pct
             )
             total_rebalance_fees += rebalance_fees
             rebalance_trades += trades
@@ -373,6 +425,9 @@ def simulate_carry_basis(
         else:
             equity_curve.append(equity)
             daily_flows.append(equity - equity_curve[-2])
+            if risk_off:
+                risk_off_days += 1
+            peak_equity = max(peak_equity, equity)
         prev_perp_close = {s: float(perp_maps[s][day].close) for s in symbols}
 
     returns = returns_from_equity(equity_curve)
@@ -403,5 +458,8 @@ def simulate_carry_basis(
         "kurtosis": kurtosis(returns),
         "funding_positive_day_rate": positive_funding_days / max(1, funding_observed_days),
         "daily_win_rate": sum(1 for flow in daily_flows if flow > 0) / len(daily_flows),
+        "risk_overlay": config.risk_overlay,
+        "risk_off_days": risk_off_days,
+        "risk_off_switches": risk_off_switches,
         "equity_curve": equity_curve,
     }

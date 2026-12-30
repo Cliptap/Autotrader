@@ -56,6 +56,17 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     ATR14×3; familia `tsmom_crypto_1d`). Pasan gates base pero no dominan al
     baseline `t-3eac3b52` (Sharpe 1.24, DD 3.82%); stops casi no se disparan
     (9/3/1 eventos en 6.2 años) porque la salida Donchian ya corta antes.
+  - Universo TSMOM 4→12 spot (P10.8, `t-af8e5115`): **rechazado** (+11.07%,
+    Sharpe 0.31, DD 16.90%, 1604 trades, fees $1,290.70, DSR 0.227 N=30).
+  - Turnover TSMOM combinado (P10.9): `threshold_5` `t-72092593` **candidate**
+    (+42.05%, Sharpe 1.28, DD 3.41%, 592 trades, fees $912.70, DSR 0.953 N=33);
+    `monthly_2` `t-327ed06f` y `monthly_5` `t-aca50653` **rechazados** (Sharpe
+    0.93/0.79, DD 9.16/9.32%).
+  - Overlay riesgo carry 11 (P10.10): `dd_4_2` `t-d42ef50c` y `vol_3_25`
+    `t-4471a743` **candidates** por gate pre-registrado (mejoran DD 6.41% →
+    5.55%/5.97%, 0 margin calls) pero cuestan retorno/Sharpe (36.7%/36.6%,
+    Sharpe 3.06/3.11 vs baseline 40.67%, 3.32); no se recomienda reemplazar el
+    carry 11 vigente. DSR diagnóstico 0.854.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -91,10 +102,12 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   faltan señal + operación paper equivalente, cuenta reconciliada y
   confirmación explícita antes de cualquier orden real. Carry 11 sigue en
   paper (no ejecutable con $100). Piloto de order book/depth en curso (P10.4).
-  P10.1/P10.3/P10.7 rechazados, no re-tunear; DSR por familia. Hitos sugeridos
-  no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward P4.3/P2.4/P8.5/
-  P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 463 tests passed + ruff limpio; CI workflow
+  P10.1/P10.3/P10.7/P10.8 rechazados, no re-tunear; P10.9 `threshold_5`
+  candidato (requiere robustez/paper antes de promover); P10.10 overlays de
+  carry candidatos por gate pero no dominan al baseline. DSR por familia.
+  Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
+  P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
+- **Verificación**: suite completa 467 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -358,6 +371,36 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   Reporte: `research/reports/tsmom-combined-dynamic-stop-2026-12-30.md`.
   Infra: `research/stops.py`, `scripts/research_stops.py`, `tests/test_stops.py`
   (no-stop replica el motor, diff 7.28e-12; 463 tests pasan).
+- [x] **P10.8** Universo TSMOM 4→12 spot (ficha
+  `tsmom-universe-12-2026-12-30.md`, trial `t-af8e5115` **rechazado**,
+  familia `tsmom_crypto_1d`): + XRP, ADA, DOGE, DOT, LINK, LTC, BCH, AVAX;
+  mismo rango/params/costos. Resultado: ret +11.07%, Sharpe 0.31, DD 16.90%,
+  1604 trades, fees $1,290.70, DSR 0.227 (N=30). Falla gates base y dominancia;
+  no se prueban subconjuntos. Reporte:
+  `research/reports/tsmom-universe-12-2026-12-30.md`. Infra:
+  `scripts/research_universe.py` (baseline validado exacto).
+- [x] **P10.9** Menos turnover en TSMOM combinado (ficha
+  `tsmom-combined-turnover-2026-12-30.md`, familia `tsmom_crypto_1d`, N=33
+  contando las 3 configs): `threshold_5` `t-72092593` **candidate** (+42.05%,
+  Sharpe 1.28, DD 3.41%, 592 trades, fees $912.70, DSR 0.953) domina al
+  baseline y baja fricción; `monthly_2` `t-327ed06f` (+37.43%, 0.93, DD 9.16%)
+  y `monthly_5` `t-aca50653` (+30.03%, 0.79, DD 9.32%) **rechazados**. No
+  re-tunear 3%/7%/semanal; antes de promover `threshold_5` a paper, ficha de
+  robustez (costos x2/x3, subperíodos). Reporte:
+  `research/reports/tsmom-combined-turnover-2026-12-30.md`. Infra:
+  `scripts/research_turnover.py`.
+- [x] **P10.10** Overlay de riesgo a nivel cartera en carry 11 (ficha
+  `carry-risk-overlay-2026-12-30.md`, familia `funding_carry_crypto_1d`):
+  `dd_4_2` `t-d42ef50c` (+36.70%, Sharpe 3.06, DD 5.55%, 2 switches/570 días
+  off, fees $684.12, 0 margin calls) y `vol_3_25` `t-4471a743` (+36.60%, 3.11,
+  DD 5.97%, 10 switches/73 días, fees $767.78, 0 margin calls) **candidates**
+  por gate pre-registrado (DD < 6.41% del baseline) pero no dominan: cuestan
+  ~4 pp de retorno y ~0.2–0.26 Sharpe; cola y DSR diagnóstico (0.854) no
+  mejoran. No se reemplaza el carry 11 vigente ni se toca el forward. Reporte:
+  `research/reports/carry-risk-overlay-2026-12-30.md`. Infra:
+  `research/carry.py` (overlay opcional drawdown/vol),
+  `scripts/research_carry_overlay.py`, `tests/test_carry_risk_overlay.py`;
+  467 tests pasan.
 
 ## P7 — Micro-capital $100
 
