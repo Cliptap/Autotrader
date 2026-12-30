@@ -350,9 +350,13 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (top 10 bids/asks + event/transaction times) en CSV gzip diario por símbolo
   (`data/orderbook/<SYM>/<YYYY-MM-DD>.csv.gz`, un miembro gzip por fila,
   crash-safe). Servicio Docker `orderbook` (5 servicios totales); docs
-  `docs/orderbook-capture.md`. Sin ficha de estrategia todavía: acumular 4-6
-  semanas y luego análisis de viabilidad (spreads, depth, imbalance vs
-  retornos 5s-5min, costos maker/taker) antes de ficha pre-registrada.
+  `docs/orderbook-capture.md`. **Tooling de viabilidad 2026-12-30**:
+  `research/orderbook.py` + `scripts/analyze_orderbook.py` →
+  `research/reports/orderbook-pilot-2026-12-30.md` (solo 3 días; sin ficha ni
+  trial): spreads medianos BTC/ETH/BNB 0.02–0.22 bps, SOL 1.68 bps; depth
+  top-10 $88k–$3.76M; 0 crossed; IC exploratorio imbalance vs retorno futuro
+  0.13–0.26 a 5s y 0.03–0.13 a 30s–5min; |ret| medio 5s 0.86–1.27 bps < fees
+  taker ~4 bps. Repetir con 4–6 semanas antes de ficha.
 - [x] **P10.5** Robustez offline de candidatos + plan de primera inversión
   (`docs/first-investment-plan.md`, `scripts/robustness_checks.py`,
   `research/reports/robustness-2026-12-23.md`):

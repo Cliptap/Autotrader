@@ -80,9 +80,20 @@ for path in glob.glob("data/orderbook/BTCUSDT/2026-12-23.csv.gz"):
 - El stream puede caerse: el colector reintenta con backoff (5→60 s); al
   reconectar abre nuevos miembros gzip en el mismo archivo diario.
 
-## Próximo paso (tras 4-6 semanas de captura)
+## Análisis de viabilidad (tooling listo 2026-12-30)
 
-Análisis de viabilidad (no ficha todavía): spreads efectivos por símbolo/hora,
-profundidad top-10, imbalance del libro vs retornos a 5 s-5 min, costos de
-maker vs taker, y si alguna señal sobrevive costos. Con esa evidencia se
-escribe una ficha pre-registrada de microestructura; sin datos no se plantea.
+```bash
+python scripts/analyze_orderbook.py
+# escribe research/reports/orderbook-pilot-2026-12-30.md
+```
+
+`research/orderbook.py` lee los `.csv.gz`, calcula spread/depth/imbalance y
+mide IC exploratorio de imbalance vs retorno futuro del mid a 5s/30s/60s/300s.
+Primer reporte con solo 3 días (23, 24 y 30-dic; **sin ficha ni trial**):
+BTC/ETH/BNB spread mediano 0.02–0.22 bps, SOL 1.68 bps; depth top-10 mediano
+$88k–$3.76M; 0 libros cruzados. Imbalance muestra IC positivo a 5s (0.13–0.26)
+que decae a 30s–5min (0.03–0.13); el movimiento medio absoluto a 5s es
+0.86–1.27 bps, por debajo de fees taker típicas (~4 bps), así que el interés
+está en maker/spread capture y hay que esperar 4–6 semanas. Próximo paso:
+repetir el análisis con más días, evaluar costos maker/taker y recién entonces
+escribir ficha pre-registrada de microestructura.
