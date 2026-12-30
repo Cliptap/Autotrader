@@ -89,6 +89,13 @@ def test_load_live_profile_falls_back_to_root_env(tmp_path):
     assert preferred["MICRO_LIVE_API_KEY"] == "api_from_live"
     assert preferred["MICRO_LIVE_API_SECRET"] == "secret_from_live"
 
+    root_alias = tmp_path / "alias.env"
+    root_alias.write_text(
+        "binance_api_key=api_alias\nbinance_secret_key=secret_alias\n", encoding="utf-8"
+    )
+    alias_profile = load_live_profile(tmp_path / "missing_alias", root_alias)
+    assert alias_profile["MICRO_LIVE_API_SECRET"] == "secret_alias"
+
 
 def test_read_env_file_skips_bom_comment_line(tmp_path):
     path = tmp_path / ".env"

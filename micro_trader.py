@@ -85,7 +85,12 @@ def load_live_profile(
     root = read_env_file(root_env_file or (ROOT.parent / ".env"))
     lowered = {key.lower(): value for key, value in root.items()}
     api_key = profile.get("MICRO_LIVE_API_KEY") or lowered.get("binance_api_key", "")
-    secret = profile.get("MICRO_LIVE_API_SECRET") or lowered.get("binance_api_secret", "")
+    secret = (
+        profile.get("MICRO_LIVE_API_SECRET")
+        or lowered.get("binance_api_secret", "")
+        or lowered.get("binance_secret_key", "")
+        or lowered.get("binance_secret", "")
+    )
     exchange = (
         profile.get("MICRO_LIVE_EXCHANGE")
         or lowered.get("micro_live_exchange")

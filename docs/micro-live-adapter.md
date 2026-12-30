@@ -53,10 +53,11 @@ Nunca commitear `.env.micro_live` ni pegar las claves en el chat. El template
 `.env.micro_live.example` no contiene secretos.
 
 Fallback: si `.env.micro_live` no existe, el adaptador también lee el `.env` de
-la raíz del workspace (`binance_api_key` + `binance_api_secret`,
-insensible a mayúsculas). `.env.micro_live` tiene prioridad. Estado actual
-(2026-12-30): el `.env` root tiene `binance_api_key` pero falta el secret; hay
-que agregar `binance_api_secret=...` o completar `.env.micro_live`.
+la raíz del workspace (`binance_api_key` + `binance_api_secret` o
+`binance_secret_key`, insensible a mayúsculas). `.env.micro_live` tiene
+prioridad. Estado 2026-12-30: credenciales live leídas OK desde root `.env`
+(`binance_api_key` + `binance_secret_key`); `live-check` bloqueado aún por
+`enableSpotAndMarginTrading=false` y USDT=$0.
 
 `python micro_trader.py live-check` es **read-only** (no crea órdenes) y valida:
 
