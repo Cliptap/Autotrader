@@ -12,6 +12,10 @@ cd cliptap-scanner
 # Señal actual con datos diarios cerrados (sin claves ni órdenes)
 python micro_trader.py signal
 
+# Ciclo paper local P10.6 (sin claves, datos públicos; escribe estado y journal)
+python micro_trader.py paper
+python micro_trader.py paper --dry-run
+
 # Ciclo en sandbox (CCXT_SANDBOX=true) sin operar
 python micro_trader.py cycle --dry-run
 
@@ -56,8 +60,9 @@ Fallback: si `.env.micro_live` no existe, el adaptador también lee el `.env` de
 la raíz del workspace (`binance_api_key` + `binance_api_secret` o
 `binance_secret_key`, insensible a mayúsculas). `.env.micro_live` tiene
 prioridad. Estado 2026-12-30: credenciales live leídas OK desde root `.env`
-(`binance_api_key` + `binance_secret_key`); `live-check` bloqueado aún por
-`enableSpotAndMarginTrading=false` y USDT=$0.
+(`binance_api_key` + `binance_secret_key`); `live-check` ya ve
+`enableSpotAndMarginTrading=true` y retiros off; **único bloqueo USDT libre=$0
+(fondear ≥$100 USDT en Spot)**.
 
 `python micro_trader.py live-check` es **read-only** (no crea órdenes) y valida:
 
@@ -69,6 +74,22 @@ prioridad. Estado 2026-12-30: credenciales live leídas OK desde root `.env`
 - restricciones de la API legibles: **Withdrawals deshabilitado** y Spot Trading
   habilitado;
 - guarda el resultado en `state/micro_live_preflight.json`.
+
+## Paper local P10.6 (paper-equivalente)
+
+`python micro_trader.py paper` corre un ciclo paper local sin claves ni cuentas
+de exchange (solo datos públicos de mercado):
+
+- Misma señal P10.6 (barras diarias cerradas, sin lookahead) y mismas reglas:
+  capital $100, tope $10/activo, orden mínima $5, stop −8% / objetivo +16%.
+- Ejecución paper con fee 0.10% + slippage 0.05% (vía `PaperVenue` de
+  `trader.py`), `HALT` bloquea compras nuevas y permite ventas.
+- Estado: `state/micro_paper.json`; journal de operaciones cerradas:
+  `state/trades_micro_paper.csv`; log de acciones: `state/micro_paper_log.jsonl`.
+- `--dry-run` calcula órdenes y equity sin escribir estado, journal ni log.
+- Registro inicial 2026-12-30: libro plano **$100.00**, sin posiciones ni
+  operaciones (señal P10.6 en 0). Antes de cualquier orden live, la operación
+  paper equivalente debe ejecutarse y quedar en este journal.
 
 ## Seguridad
 
@@ -115,6 +136,7 @@ distintos de cero frente al estado local vacío (reconciliación funcionando).
 - [ ] `.env.micro_live` creado desde `.env.micro_live.example` con API key
       trade-only (reading + spot trading, withdrawals deshabilitado).
 - [ ] `python micro_trader.py live-check` en verde (`state/micro_live_preflight.json`).
-- [ ] Señal P10.6 activa y **operación paper equivalente registrada** en el
-      journal (regla dura).
+- [ ] Señal P10.6 activa y **operación paper equivalente registrada** en
+      `state/trades_micro_paper.csv` con `python micro_trader.py paper`
+      (regla dura; libro inicial 2026-12-30 plano $100, señal 0).
 - [ ] Confirmación explícita del usuario para la orden concreta (`--arm-live`).

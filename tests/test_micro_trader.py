@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import csv
+from datetime import UTC, datetime
+
+import pytest
+
 from micro_trader import (
     MicroVenue,
     _as_bool,
@@ -7,6 +12,7 @@ from micro_trader import (
     load_live_profile,
     plan_orders,
     read_env_file,
+    run_paper_cycle,
 )
 
 
@@ -109,3 +115,90 @@ def test_as_bool_accepts_ccxt_string_and_bool_values():
     assert _as_bool("true") is True
     assert _as_bool("False") is False
     assert _as_bool(None) is None
+
+
+def _flat_prices(value: float = 100.0) -> dict[str, float]:
+    return {"BTCUSDT": value, "ETHUSDT": value, "SOLUSDT": value, "BNBUSDT": value}
+
+
+def test_paper_cycle_buys_capped_and_journals_stop(tmp_path):
+    state = tmp_path / "micro_paper.json"
+    journal = tmp_path / "trades_micro_paper.csv"
+    log = tmp_path / "micro_paper_log.jsonl"
+    now = datetime(2026, 12, 30, 12, tzinfo=UTC)
+
+    first = run_paper_cycle(
+        {"BTCUSDT": 0.5},
+        _flat_prices(100.0),
+        state_path=state,
+        journal_path=journal,
+        log_path=log,
+        now=now,
+        halt=False,
+    )
+    assert state.is_file()
+    assert len(first["orders"]) == 1
+    buy = first["orders"][0]
+    assert buy["side"] == "buy"
+    assert buy["notional"] == pytest.approx(10.0)
+    position = first["positions"]["BTCUSDT"]
+    assert position["stop"] == pytest.approx(position["entry_price"] * (1 - 0.08))
+    assert position["target"] == pytest.approx(position["entry_price"] * (1 + 0.16))
+    assert not journal.exists()
+
+    second = run_paper_cycle(
+        {},
+        _flat_prices(91.0),
+        state_path=state,
+        journal_path=journal,
+        log_path=log,
+        now=now,
+        halt=False,
+    )
+    assert any(order["side"] == "sell" and order["reason"] == "stop" for order in second["orders"])
+    assert "BTCUSDT" not in second["positions"]
+    rows = list(csv.DictReader(journal.open(encoding="utf-8")))
+    assert len(rows) == 1
+    assert rows[0]["symbol"] == "BTCUSDT"
+    assert rows[0]["notes"] == "stop"
+    assert float(rows[0]["fees"]) > 0
+
+
+def test_paper_cycle_dry_run_does_not_persist(tmp_path):
+    state = tmp_path / "micro_paper.json"
+    journal = tmp_path / "trades_micro_paper.csv"
+    log = tmp_path / "micro_paper_log.jsonl"
+    result = run_paper_cycle(
+        {"BTCUSDT": 0.5},
+        _flat_prices(100.0),
+        state_path=state,
+        journal_path=journal,
+        log_path=log,
+        dry_run=True,
+        now=datetime(2026, 12, 30, 12, tzinfo=UTC),
+        halt=False,
+    )
+    assert len(result["orders"]) == 1
+    assert result["orders"][0]["dry_run"] is True
+    assert not state.exists()
+    assert not journal.exists()
+    assert not log.exists()
+
+
+def test_paper_cycle_blocks_buys_on_halt(tmp_path):
+    state = tmp_path / "micro_paper.json"
+    journal = tmp_path / "trades_micro_paper.csv"
+    log = tmp_path / "micro_paper_log.jsonl"
+    result = run_paper_cycle(
+        {"BTCUSDT": 0.5},
+        _flat_prices(100.0),
+        state_path=state,
+        journal_path=journal,
+        log_path=log,
+        now=datetime(2026, 12, 30, 12, tzinfo=UTC),
+        halt=True,
+    )
+    assert result["orders"][0]["blocked"] == "HALT"
+    assert result["positions"] == {}
+    assert journal.exists() is False
+    assert log.is_file()

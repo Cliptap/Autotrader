@@ -20,20 +20,21 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from env import env, load_env  # noqa: E402
-from research.engine import Bar, HistoryView, align_bars  # noqa: E402
-from research.strategies.tsmom_combined import TsmomOverlayFunding  # noqa: E402
-from research.strategies.tsmom_filters import TsmomFundingParams  # noqa: E402
-from research.strategies.tsmom_overlay import TsmomOverlayParams  # noqa: E402
+from env import env, load_env
+from research.engine import Bar, HistoryView, align_bars
+from research.strategies.tsmom_combined import TsmomOverlayFunding
+from research.strategies.tsmom_filters import TsmomFundingParams
+from research.strategies.tsmom_overlay import TsmomOverlayParams
 
 SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"]
 SYMBOL_MAP = {"BTCUSDT": "BTC/USDT", "ETHUSDT": "ETH/USDT", "SOLUSDT": "SOL/USDT", "BNBUSDT": "BNB/USDT"}
@@ -44,6 +45,16 @@ STOP_PCT = 0.08
 TARGET_R = 2.0
 STATE_FILE = ROOT / "state" / "micro_live.json"
 LOG_FILE = ROOT / "state" / "micro_live_log.jsonl"
+PAPER_STATE_FILE = ROOT / "state" / "micro_paper.json"
+PAPER_JOURNAL_FILE = ROOT / "state" / "trades_micro_paper.csv"
+PAPER_LOG_FILE = ROOT / "state" / "micro_paper_log.jsonl"
+PAPER_INITIAL_EQUITY = 100.0
+PAPER_FEE_RATE = 0.001
+PAPER_SLIPPAGE = 0.0005
+MICRO_JOURNAL_HEADER = [
+    "id", "opened_at", "closed_at", "symbol", "market", "side", "qty",
+    "entry", "exit", "fees", "stop", "target", "risk_pct", "thesis", "notes",
+]
 LIVE_ENV_FILE = ROOT / ".env.micro_live"
 
 
@@ -104,7 +115,7 @@ def load_live_profile(
 
 
 def _iso(now: datetime | None = None) -> str:
-    return (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+    return (now or datetime.now(UTC)).isoformat(timespec="seconds")
 
 
 def halt_active() -> bool:
@@ -258,6 +269,224 @@ def plan_orders(
                     {"symbol": symbol, "side": "buy", "qty": qty_buy, "price": price, "reason": "signal"}
                 )
     return sells + buys
+
+
+def public_prices(exchange) -> dict[str, float]:
+    """Last public ticker prices for the four micro symbols (no auth)."""
+    out: dict[str, float] = {}
+    for symbol in SYMBOLS:
+        ticker = exchange.fetch_ticker(SYMBOL_MAP[symbol])
+        last = ticker.get("last") or ticker.get("close")
+        if last is not None:
+            out[symbol] = float(last)
+    return out
+
+
+def append_paper_journal(
+    path: Path,
+    position: dict,
+    trade: dict,
+    symbol: str,
+    now: datetime | None = None,
+    reason: str = "",
+) -> None:
+    """Append a closed P10.6 paper trade to its own journal CSV."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    exists = path.is_file()
+    moment = now or datetime.now(UTC)
+    row = {
+        "id": f"micro-{int(moment.timestamp())}-{symbol}",
+        "opened_at": position.get("opened_at", ""),
+        "closed_at": _iso(moment),
+        "symbol": symbol,
+        "market": "crypto",
+        "side": "long",
+        "qty": trade["qty"],
+        "entry": position["entry_price"],
+        "exit": trade["price"],
+        "fees": float(position.get("entry_fee", 0.0)) + float(trade.get("fee", 0.0)),
+        "stop": position.get("stop", ""),
+        "target": position.get("target", ""),
+        "risk_pct": "",
+        "thesis": "P10.6 micro TSMOM combined",
+        "notes": reason or trade.get("reason", ""),
+    }
+    with path.open("a", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=MICRO_JOURNAL_HEADER)
+        if not exists:
+            writer.writeheader()
+        writer.writerow(row)
+
+
+def run_paper_cycle(
+    weights: dict[str, float],
+    prices: dict[str, float],
+    state_path: Path = PAPER_STATE_FILE,
+    journal_path: Path = PAPER_JOURNAL_FILE,
+    log_path: Path = PAPER_LOG_FILE,
+    initial_equity: float = PAPER_INITIAL_EQUITY,
+    fee_rate: float = PAPER_FEE_RATE,
+    slippage: float = PAPER_SLIPPAGE,
+    dry_run: bool = False,
+    now: datetime | None = None,
+    halt: bool | None = None,
+) -> dict:
+    """Run one local P10.6 paper cycle (no exchange credentials or orders)."""
+    from trader import PaperVenue
+
+    moment = now or datetime.now(UTC)
+    if halt is None:
+        halt = halt_active()
+    venue = PaperVenue(
+        state_path,
+        initial_equity=initial_equity,
+        fee_rate=fee_rate,
+        slippage=slippage,
+    )
+    prices = {symbol: float(prices[symbol]) for symbol in SYMBOLS if symbol in prices}
+    equity_before = venue.equity(prices)
+    positions_qty = {symbol: float(pos.get("qty", 0.0)) for symbol, pos in venue.positions().items()}
+    entry_px = {symbol: float(pos.get("entry_price", 0.0)) for symbol, pos in venue.positions().items()}
+    orders = plan_orders(
+        weights,
+        equity_before,
+        prices,
+        positions_qty,
+        entry_px,
+    )
+    actions: list[dict] = []
+    if not dry_run:
+        venue.roll_day(equity_before, moment.date().isoformat())
+        venue.update_peak(equity_before)
+
+    for order in orders:
+        symbol = order["symbol"]
+        side = order["side"]
+        price = float(order["price"])
+        if side == "buy" and halt:
+            entry = {"ts": _iso(moment), "symbol": symbol, "side": side, "blocked": "HALT"}
+            actions.append(entry)
+            if not dry_run:
+                append_log({"action": "blocked", **entry}, log_path)
+            continue
+        if dry_run:
+            actions.append(
+                {
+                    "symbol": symbol,
+                    "side": side,
+                    "qty": order["qty"],
+                    "price": price,
+                    "reason": order["reason"],
+                    "dry_run": True,
+                }
+            )
+            continue
+
+        if side == "sell":
+            position_before = dict(venue.positions().get(symbol) or {})
+            trade = venue.sell(symbol, float(order["qty"]), price, reason=order["reason"])
+            if trade:
+                append_log(
+                    {
+                        "action": "sell",
+                        "symbol": symbol,
+                        "qty": trade["qty"],
+                        "price": trade["price"],
+                        "reason": order["reason"],
+                        "pnl": trade.get("pnl"),
+                    },
+                    log_path,
+                )
+                if trade.get("closed"):
+                    append_paper_journal(
+                        journal_path,
+                        position_before,
+                        trade,
+                        symbol,
+                        now=moment,
+                        reason=order["reason"],
+                    )
+                actions.append(
+                    {
+                        "symbol": symbol,
+                        "side": "sell",
+                        "qty": trade["qty"],
+                        "price": trade["price"],
+                        "reason": order["reason"],
+                        "closed": bool(trade.get("closed")),
+                        "pnl": trade.get("pnl"),
+                    }
+                )
+        else:
+            fill_hint = price * (1.0 + slippage)
+            stop = fill_hint * (1.0 - STOP_PCT)
+            target_price = fill_hint * (1.0 + STOP_PCT * TARGET_R)
+            notional = float(order["qty"]) * price
+            trade = venue.buy(
+                symbol,
+                notional,
+                price,
+                stop=stop,
+                target=target_price,
+                now=moment,
+            )
+            if trade:
+                append_log(
+                    {
+                        "action": "buy",
+                        "symbol": symbol,
+                        "qty": trade["qty"],
+                        "price": trade["price"],
+                        "notional": notional,
+                        "stop": stop,
+                        "target": target_price,
+                        "reason": order["reason"],
+                    },
+                    log_path,
+                )
+                actions.append(
+                    {
+                        "symbol": symbol,
+                        "side": "buy",
+                        "qty": trade["qty"],
+                        "price": trade["price"],
+                        "notional": notional,
+                        "stop": stop,
+                        "target": target_price,
+                        "reason": order["reason"],
+                    }
+                )
+
+    equity_after = venue.equity(prices)
+    targets = compute_targets(weights, equity_before)
+    if not dry_run:
+        venue.update_peak(equity_after)
+        venue.save()
+        append_log(
+            {
+                "action": "cycle",
+                "equity_before": equity_before,
+                "equity_after": equity_after,
+                "weights": weights,
+                "targets": targets,
+                "orders": actions,
+                "halted": halt,
+            },
+            log_path,
+        )
+    return {
+        "ts": _iso(moment),
+        "dry_run": dry_run,
+        "equity_before": equity_before,
+        "equity_after": equity_after,
+        "weights": weights,
+        "targets": targets,
+        "orders": actions,
+        "positions": venue.positions(),
+        "state_path": str(state_path),
+        "journal_path": str(journal_path),
+        "halted": halt,
+    }
 
 
 class MicroVenue:
@@ -429,6 +658,34 @@ def cmd_signal(argv: list[str] | None = None) -> int:
     return 0
 
 
+def cmd_paper(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Ciclo paper local P10.6 (sin claves, datos públicos).")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    exchange = _public_exchange()
+    weights = current_signal_weights(exchange)
+    prices = public_prices(exchange)
+    result = run_paper_cycle(weights, prices, dry_run=args.dry_run)
+    label = "DRY-RUN" if result["dry_run"] else "PAPER"
+    print(
+        f"[{result['ts']}] {label} micro P10.6 equity=${result['equity_before']:.2f} "
+        f"→ ${result['equity_after']:.2f} weights={weights}"
+    )
+    if not result["orders"]:
+        print("  sin órdenes (delta < $5, señal plana o HALT)")
+    for order in result["orders"]:
+        if order.get("blocked"):
+            print(f"  bloqueado {order['side']} {order['symbol']} reason={order['blocked']}")
+        else:
+            print(
+                f"  {order['side']} {order['symbol']} qty={order['qty']:.8g} "
+                f"price={order['price']:.6g} reason={order.get('reason', '')}"
+            )
+    print(f"  estado: {result['state_path']}")
+    print(f"  journal: {result['journal_path']}")
+    return 0
+
+
 def cmd_cycle(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Ciclo TSMOM micro spot P10.6 (sandbox/live).")
     parser.add_argument("--dry-run", action="store_true")
@@ -473,7 +730,7 @@ def cmd_cycle(argv: list[str] | None = None) -> int:
         side = order["side"]
         qty = order["qty"]
         # Recompute qty at current price if needed? Keep planner qty; venue rounds precision.
-        client_id = f"micro-{datetime.now(timezone.utc):%Y%m%d%H%M%S}-{symbol}-{side[0]}{seq}"[:36]
+        client_id = f"micro-{datetime.now(UTC):%Y%m%d%H%M%S}-{symbol}-{side[0]}{seq}"[:36]
         record = {"ts": _iso(), "client_order_id": client_id, **{k: order[k] for k in ("symbol", "side", "qty", "price", "reason")}}
         state["orders"].append(record)
         save_state(state)
@@ -604,6 +861,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     sig = sub.add_parser("signal", help="Calcular señal actual y targets para $100")
     sig.add_argument("--equity", type=float, default=100.0)
+    paper = sub.add_parser("paper", help="Ciclo paper local P10.6 (sin claves, datos públicos)")
+    paper.add_argument("--dry-run", action="store_true")
     cyc = sub.add_parser("cycle", help="Ejecutar un ciclo (requiere sandbox o --arm-live)")
     cyc.add_argument("--dry-run", action="store_true")
     cyc.add_argument("--arm-live", action="store_true")
@@ -621,6 +880,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "signal":
         return cmd_signal(["--equity", str(args.equity)])
+    if args.command == "paper":
+        paper_args = ["--dry-run"] if args.dry_run else []
+        return cmd_paper(paper_args)
     if args.command == "cycle":
         cycle_args = []
         if args.dry_run:

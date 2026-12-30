@@ -117,9 +117,15 @@ semana para dejar el camino operativo listo y decidir el candidato:
       `.env.micro_live.example`; lectura + spot trading, sin retiros) o en
       `.env` root con `binance_api_key` + `binance_api_secret`;
       `python micro_trader.py live-check` en verde y cuenta live reconciliada;
-      `state/HALT` funcional. Estado 2026-12-30: falta el secret key.
-- [ ] Operación paper equivalente registrada en el journal (regla dura): la
-      señal P10.6 está plana hoy (pesos 0), así que aún no hay operación.
+      `state/HALT` funcional. Estado 2026-12-30: credenciales live OK,
+      permisos spot trading OK y retiros off; **falta fondear ≥$100 USDT en
+      Spot** (`live-check` solo falla `usdt_free_ge_100`).
+- [ ] Operación paper equivalente registrada en el journal (regla dura): el
+      flujo paper local P10.6 ya está implementado (`python micro_trader.py
+      paper`) con libro inicial `state/micro_paper.json` plano $100.00 y
+      journal `state/trades_micro_paper.csv`; la señal P10.6 está plana hoy
+      (pesos 0), así que aún no hay operación. Cuando aparezca señal, correr
+      `python micro_trader.py paper` antes de cualquier orden real.
 - [ ] `reconcile.py`/`reconcile_carry.py` limpios y plan de riesgo registrado
       en `risk_engine.py` (para spot spot-only, `trader` no interviene; el
       adaptador micro usa su propio estado).

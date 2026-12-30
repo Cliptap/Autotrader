@@ -360,7 +360,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   de saldos; clientOrderId; límites $10/$5) y `scripts/smoke_micro_sandbox.py`
   (limit buy testnet ~$5.83, clientOrderId conciliado, cancelada, sin saldo
   residual). Señal actual plana. No re-tunear; cualquier desvío es ficha nueva.
-  Reporte: `research/reports/tsmom-micro-100-2026-12-23.md`; adapter:
+  **Paper local P10.6 (2026-12-30)**: `micro_trader.py paper` con señal pública
+  diaria, tope $10/mín $5/stop −8%/target +16%, fee 0.10%+slippage 0.05%,
+  estado `state/micro_paper.json` ($100 plano), journal
+  `state/trades_micro_paper.csv`, log `state/micro_paper_log.jsonl`; tests
+  nuevos. Reporte: `research/reports/tsmom-micro-100-2026-12-23.md`; adapter:
   `docs/micro-live-adapter.md`.
 - [x] **P10.7** Stop loss dinámico sobre TSMOM combinado (ficha
   `tsmom-combined-dynamic-stop-2026-12-30.md`, trials `t-d6737f6f` fijo 8%,
@@ -423,8 +427,12 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   (`micro_trader.py`, `docs/micro-live-adapter.md`). Perfil live separado
   `.env.micro_live` (template `.env.micro_live.example`) + `live-check`
   read-only listo. **2026-12-30**: credenciales live OK y permisos de spot
-  trading habilitados (`live-check` solo falla `usdt_free_ge_100`). Falta:
-  fondear ≥$100 USDT en Spot, señal P10.6 activa (hoy plana) y operación paper
-  equivalente, cuenta reconciliada y confirmación explícita del usuario;
-  controles duros de riesgo (2% por operación, stop, DD 10%, reconciliación)
-  siguen. Sin mínimo de semanas en paper (recomendación).
+  trading habilitados (`live-check` solo falla `usdt_free_ge_100`). **Paper
+  local P10.6 implementado** (`python micro_trader.py paper`; estado
+  `state/micro_paper.json` plano $100, journal `state/trades_micro_paper.csv`;
+  sin claves, HALT bloquea compras, fees/slippage simulados). Falta: fondear
+  ≥$100 USDT en Spot, señal P10.6 activa (hoy plana) y operación paper
+  equivalente registrada (correr `paper` cuando haya señal), cuenta reconciliada
+  y confirmación explícita del usuario; controles duros de riesgo (2% por
+  operación, stop, DD 10%, reconciliación) siguen. Sin mínimo de semanas en
+  paper (recomendación).
