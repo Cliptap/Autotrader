@@ -94,6 +94,8 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     +92.29%, Sharpe 0.88, DD 16.11% (>15%), 247 trades, fees $176.23, risk_off
     1432/2281 días, 9 switches, DSR 0.985 (N=3); BTC Sharpe 0.70/DD 76.63%.
     Near miss; no re-tunear.
+  - P10.21 pairs BTC/ETH `t-7853a623` **rechazada**: −29.51%, Sharpe −0.65,
+    DD 33.33%, 612 trades, fees $749.44, DSR 0.055; BTC Sharpe 0.70. No re-tunear.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -135,7 +137,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 496 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 498 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -558,6 +560,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `research/reports/lowvol-risk-overlay-2026-12-30.md`. Infra:
   `research/lowvol_overlay.py`, `scripts/research_lowvol_overlay.py`,
   `tests/test_lowvol_overlay.py`; 496 tests pasan.
+- [x] **P10.21** Pairs trading BTC/ETH log-spread (ficha
+  `pairs-btc-eth-2026-12-30.md`, trial `t-7853a623` **rechazado**, familia
+  nueva `pairs_crypto_1d`): spread ln(BTC/ETH), z 30d, entry ±2, exit |z|≤0.5,
+  stop |z|≥3.5, dollar-neutral con vol target 10% por pata, rebalanceo diario,
+  fee 0.10%+slippage 0.05%; 2020-09-22→2026-12-20. Ret −29.51%, Sharpe −0.65,
+  DD 33.33%, 612 trades, fees $749.44, DSR 0.055; BTC +340.41%, Sharpe 0.70.
+  Falla todos los gates; no se prueban otros pares/ventanas/frecuencia.
+  Reporte: `research/reports/pairs-btc-eth-2026-12-30.md`. Infra:
+  `research/strategies/pairs.py`, `scripts/research_pairs.py`,
+  `tests/test_pairs.py`; 498 tests pasan.
 
 ## P7 — Micro-capital $100
 
