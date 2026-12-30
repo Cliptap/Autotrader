@@ -74,6 +74,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     contrarian `t-10dc7de0` **rechazado** (Sharpe 0.66, DD 24.74%, DSR 0.948);
     macro risk-on `t-050bd62b` **rechazado por DD** (17.08% > 15%; ret +236.23%,
     Sharpe 1.13, DSR 0.998) — near miss, sin re-tune.
+  - **P10.15 follow-up macro + vol cartera `t-a5029a4a` candidate**: +55.92%,
+    Sharpe 1.21, DD 6.84%, fees $149.71, DSR 0.999 (N=2), beats BTC; **P10.16
+    robustez apto_para_paper**: costos x2/x3 Sharpe 1.21/1.16, DD 6.84%;
+    bloques A/B/C +38.73%/+4.37%/+7.68% (Sharpe 2.14/0.47/0.68). Sesgo post-hoc
+    de P10.14 documentado; siguiente paso forward paper.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -452,6 +457,27 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `research/reports/macro-regime-crypto-2026-12-30.md`. Infra:
   `research/macro_regime.py`, `scripts/research_macro_regime.py`,
   `tests/test_macro_regime.py`; 479 tests pasan.
+- [x] **P10.15** Follow-up macro risk-on + **overlay de volatilidad de cartera**
+  (ficha `macro-regime-portfolio-overlay-2026-12-30.md`, trial `t-a5029a4a`
+  **candidate**, familia `macro_regime_crypto_1d` N=2): misma señal SPY>SMA200
+  y UUP<SMA200; basket con inverso a vol y covarianza 30d, vol target cartera
+  10%, max 0.5/activo, total ≤1.0. Ret +55.92%, Sharpe **1.21**, DD **6.84%**
+  (vs 17.08% P10.14), 231 trades, fees $149.71, active_days 606/2281,
+  avg_gross 0.050, DSR 0.999; BTC Sharpe 0.70. Pasa gates; candidate para
+  paper (follow-up post-hoc de P10.14). Reporte:
+  `research/reports/macro-regime-portfolio-overlay-2026-12-30.md`. Infra:
+  `research/macro_regime.py` (`MacroRegimePortfolioStrategy`),
+  `scripts/research_macro_portfolio.py`, test nuevo.
+- [x] **P10.16** Robustez de P10.15 (ficha
+  `macro-regime-portfolio-robustness-2026-12-30.md`): diagnóstico sin trial
+  nuevo. Costos ×2: +55.27%, Sharpe 1.21, DD 6.84%, fees $300.90 (pasa);
+  ×3: +52.83%, Sharpe 1.16, DD 6.84%, fees $447.63 (pasa). Bloques A/B/C:
+  +38.73%/+4.37%/+7.68%, Sharpe 2.14/0.47/0.68, DD 6.84%/4.79%/4.58%;
+  2 de 3 con Sharpe ≥0.5 y todos positivos/DD<15% → **`apto_para_paper`**.
+  Siguiente paso: implementar forward paper (no live directo); 480 tests
+  pasan. Reporte:
+  `research/reports/macro-regime-portfolio-robustness-2026-12-30.md`. Infra:
+  `scripts/research_macro_portfolio_robustness.py`.
 
 ## P7 — Micro-capital $100
 

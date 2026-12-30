@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from research.engine import Bar, HistoryView
 from research.macro_regime import (
     MacroRegimeParams,
+    MacroRegimePortfolioStrategy,
     MacroRegimeStrategy,
     load_trend_by_day,
 )
@@ -89,3 +90,22 @@ def test_macro_regime_ignores_future_macro_and_missing_data():
         HistoryView({"AAA": bars}, 40)
     )
     assert empty == {}
+
+
+def test_macro_regime_portfolio_strategy_caps_total_weight():
+    bars = make_bars()
+    day = START.date()
+    spy_on = {day + timedelta(days=i): True for i in range(len(bars))}
+    uup_off = {day + timedelta(days=i): False for i in range(len(bars))}
+    strategy = MacroRegimePortfolioStrategy(
+        ["AAA", "BBB"], spy_on, uup_off, MacroRegimeParams()
+    )
+    weights = strategy(HistoryView({"AAA": bars, "BBB": bars}, 40))
+    assert set(weights) == {"AAA", "BBB"}
+    assert all(0 < value <= 0.5 for value in weights.values())
+    assert sum(weights.values()) <= 1.0 + 1e-12
+
+    uup_on = {day + timedelta(days=i): True for i in range(len(bars))}
+    assert MacroRegimePortfolioStrategy(
+        ["AAA", "BBB"], spy_on, uup_on, MacroRegimeParams()
+    )(HistoryView({"AAA": bars, "BBB": bars}, 40)) == {}
