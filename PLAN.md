@@ -61,7 +61,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   - Turnover TSMOM combinado (P10.9): `threshold_5` `t-72092593` **candidate**
     (+42.05%, Sharpe 1.28, DD 3.41%, 592 trades, fees $912.70, DSR 0.953 N=33);
     `monthly_2` `t-327ed06f` y `monthly_5` `t-aca50653` **rechazados** (Sharpe
-    0.93/0.79, DD 9.16/9.32%).
+    0.93/0.79, DD 9.16/9.32%). **P10.11 robustez (2026-12-30): NO APTO para
+    paper** — pasa costos ×2/×3 (Sharpe 0.91/0.53 vs 0.82/0.40) pero no
+    subperíodos (solo 1 de 3 bloques con Sharpe ≥ baseline); no se promueve.
   - Overlay riesgo carry 11 (P10.10): `dd_4_2` `t-d42ef50c` y `vol_3_25`
     `t-4471a743` **candidates** por gate pre-registrado (mejoran DD 6.41% →
     5.55%/5.97%, 0 margin calls) pero cuestan retorno/Sharpe (36.7%/36.6%,
@@ -103,8 +105,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   confirmación explícita antes de cualquier orden real. Carry 11 sigue en
   paper (no ejecutable con $100). Piloto de order book/depth en curso (P10.4).
   P10.1/P10.3/P10.7/P10.8 rechazados, no re-tunear; P10.9 `threshold_5`
-  candidato (requiere robustez/paper antes de promover); P10.10 overlays de
-  carry candidatos por gate pero no dominan al baseline. DSR por familia.
+  candidato pero **P10.11 robustez falló (no apto para paper)**, no se promueve;
+  P10.10 overlays de carry candidatos por gate pero no dominan al baseline.
+  DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
 - **Verificación**: suite completa 467 tests passed + ruff limpio; CI workflow
@@ -401,6 +404,16 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `research/carry.py` (overlay opcional drawdown/vol),
   `scripts/research_carry_overlay.py`, `tests/test_carry_risk_overlay.py`;
   467 tests pasan.
+- [x] **P10.11** Robustez de `threshold_5` (ficha
+  `tsmom-threshold5-robustness-2026-12-30.md`): diagnóstico sin trial nuevo;
+  baseline `t-3eac3b52` y candidato `t-72092593` validados exactos. Costos
+  ×2: cand +27.78%, Sharpe 0.91, DD 4.71% vs base +24.85%, 0.82, 4.94% (pasa);
+  costos ×3: cand +14.94%, Sharpe 0.53, DD 8.81% vs base +10.94%, 0.40, 8.86%
+  (pasa). Subperíodos A/B/C: candidato Sharpe 1.34/2.18/0.12 vs baseline
+  1.37/1.98/0.23 → solo 1 de 3 bloques mejora Sharpe (gate pedía ≥2):
+  **`no_apto_para_paper`**. No se promueve ni se re-tunea. Reporte:
+  `research/reports/tsmom-threshold5-robustness-2026-12-30.md`. Infra:
+  `scripts/research_threshold5_robustness.py`; 467 tests pasan.
 
 ## P7 — Micro-capital $100
 
