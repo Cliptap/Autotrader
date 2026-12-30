@@ -6,9 +6,11 @@ señal predictiva después de ≥2 semanas de snapshots con `stored_at` real.
 
 ## Datos
 
-- `data/social_radar/snapshots.jsonl`: un snapshot horario (o al menos diario)
-  generado por `scripts/social_radar.py snapshot`, usando **solo** items con
-  `stored_at <= snapshot_ts`.
+- `data/social_radar/snapshots.jsonl`: snapshots generados por el job one-shot
+  `scripts/social_scan.py` al levantar Docker. Para rellenar downtime se hace
+  backfill y se usan ventanas por `ts` de publicación; los snapshots de días
+  pasados se marcan `reconstructed: true`. `stored_at` queda en cada item para
+  auditoría estricta.
 - Universo evaluable: cripto majors con datos locales (BTC, ETH, SOL, BNB, XRP,
   ADA, DOGE, DOT, LINK, LTC, BCH, AVAX, ARB, HYPE) y acciones/ETFs del cache
   local; los símbolos sin serie de precios se reportan pero no se evalúan.

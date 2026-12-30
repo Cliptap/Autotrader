@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from social.radar import build_snapshot, extract_text_symbols, item_events
+from social.radar import (
+    build_snapshot,
+    extract_text_symbols,
+    item_events,
+    missed_daily_snapshots,
+    scan_budget,
+)
 
 
 def test_text_symbol_extraction_handles_cashtags_pairs_and_names():
@@ -91,3 +97,42 @@ def test_snapshot_is_point_in_time_and_counts_breadth():
     assert row["direction_score"]["24h"] == 1.0 + 0.5
     assert snapshot["feeds"]["alpha_bazaar"]["items_available"] == 1
     assert snapshot["feeds"]["agentbook"]["items_total"] == 0
+    assert snapshot["time_basis"] == "stored_at"
+    assert snapshot["reconstructed"] is False
+
+
+def test_ts_basis_reconstruction_uses_publication_time():
+    items = {
+        "alpha_bazaar": [
+            {
+                "source": "alpha_bazaar",
+                "symbols": ["SSNC"],
+                "side": "buy",
+                "ts": "2026-12-29T10:00:00Z",
+                "stored_at": "2026-12-30T14:00:00+00:00",
+            }
+        ]
+    }
+    snapshot = build_snapshot(
+        items,
+        snapshot_ts=datetime(2026, 12, 29, 23, 59, 59, tzinfo=UTC),
+        stock_symbols={"SSNC"},
+        time_basis="ts",
+        reconstructed=True,
+    )
+    assert snapshot["reconstructed"] is True
+    assert snapshot["time_basis"] == "ts"
+    assert snapshot["symbols"][0]["mentions"]["24h"] == 1
+
+
+def test_scan_budget_and_missed_days():
+    last = datetime(2026, 12, 29, 12, tzinfo=UTC)
+    now = datetime(2026, 12, 31, 9, tzinfo=UTC)
+    limit, backfill = scan_budget(last, now)
+    assert limit == 50
+    assert backfill == 7
+    days = missed_daily_snapshots(last, now, existing_reconstructed_dates={"2026-12-29"})
+    # 2026-12-29 already reconstructed; 2026-12-30 and 2026-12-31 (day-end <= now? no, 31 not complete)
+    assert [day.date().isoformat() for day in days] == ["2026-12-30"]
+    assert scan_budget(None, now) == (25, 3)
+    assert scan_budget(datetime(2026, 12, 30, 14, 0, tzinfo=UTC), datetime(2026, 12, 30, 15, 0, tzinfo=UTC)) == (25, 0)

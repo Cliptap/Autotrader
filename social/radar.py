@@ -215,8 +215,12 @@ def build_snapshot(
     stock_symbols: set[str] | None = None,
     windows_hours: tuple[int, ...] = (24, 168),
     max_symbols: int = 200,
+    time_basis: str = "stored_at",
+    reconstructed: bool = False,
 ) -> dict:
     now = (snapshot_ts or datetime.now(UTC)).astimezone(UTC)
+    if time_basis not in ("stored_at", "ts"):
+        raise ValueError("time_basis debe ser stored_at o ts")
     known = known_symbols(items_by_source, stock_symbols)
     feeds: dict[str, dict] = {}
     symbol_stats: dict[str, dict] = {}
@@ -226,11 +230,11 @@ def build_snapshot(
         rows = items_by_source.get(source, [])
         available = []
         for item in rows:
-            stored = parse_time(item.get("stored_at"))
-            if stored is None or stored > now:
+            item_time = parse_time(item.get(time_basis))
+            if item_time is None or item_time > now:
                 continue
-            available.append((item, stored))
-            parsed.append((source, item, stored))
+            available.append((item, item_time))
+            parsed.append((source, item, item_time))
         latest_item = max(available, key=lambda pair: pair[1])[0] if available else {}
         feeds[source] = {
             "items_total": len(rows),
@@ -302,11 +306,46 @@ def build_snapshot(
         )
     return {
         "snapshot_ts": now.isoformat(timespec="seconds"),
+        "time_basis": time_basis,
+        "reconstructed": reconstructed,
         "windows_hours": list(windows_hours),
         "known_symbols": len(known),
         "feeds": feeds,
         "symbols": symbols_out,
     }
+
+
+def scan_budget(last_snapshot_ts: datetime | None, now: datetime) -> tuple[int, int]:
+    """Choose fetch limit/backfill pages to cover the offline gap."""
+    if last_snapshot_ts is None:
+        gap_hours = 24.0
+        gap_days = 1
+    else:
+        gap_hours = max(1.0, (now - last_snapshot_ts).total_seconds() / 3600.0)
+        gap_days = max(1, int((gap_hours + 23.999) // 24))
+    limit = max(25, min(200, 25 * gap_days))
+    backfill = max(0, min(9, int((gap_hours + 5.999) // 6) - 1))
+    return limit, backfill
+
+
+def missed_daily_snapshots(
+    last_snapshot_ts: datetime | None,
+    now: datetime,
+    existing_reconstructed_dates: set[str] | None = None,
+) -> list[datetime]:
+    """UTC day-end timestamps that need a retroactive ``ts`` snapshot."""
+    existing = existing_reconstructed_dates or set()
+    if last_snapshot_ts is None:
+        return []
+    current = last_snapshot_ts.date()
+    end_date = now.date()
+    out: list[datetime] = []
+    while current <= end_date:
+        day_end = datetime(current.year, current.month, current.day, 23, 59, 59, tzinfo=UTC)
+        if day_end <= now and current.isoformat() not in existing:
+            out.append(day_end)
+        current = current + timedelta(days=1)
+    return out
 
 
 def _count(values) -> dict[str, int]:

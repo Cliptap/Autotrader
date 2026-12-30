@@ -22,10 +22,17 @@ suficiente historia point-in-time.
   items backfilleados.
 - `scripts/social_radar.py report` escribe `.opencode/knowledge/SOCIAL_RADAR.md`
   y muestra cobertura de las 10 fuentes + ranking de símbolos.
-- `scripts/social_radar.py snapshot` agrega un JSON por corrida a
-  `data/social_radar/snapshots.jsonl`.
-- Docker `social-feeds` ejecuta el fetch de todas las fuentes y luego un
-  snapshot en el mismo loop horario.
+- `scripts/social_scan.py` es el **job one-shot** de arranque: lee el último
+  snapshot, calcula el gap offline, hace fetch de todas las fuentes con
+  backfill acotado, reconstruye snapshots diarios faltantes y agrega el snapshot
+  actual a `data/social_radar/snapshots.jsonl`.
+- Docker `social-feeds` corre `python scripts/social_scan.py` una sola vez al
+  levantar el stack (`restart: "no"`); no hay loop horario. Si la PC estuvo
+  apagada, el próximo arranque rellena retroactivamente.
+- Ventanas de actividad: los snapshots usan `ts` de publicación (para incluir
+  lo publicado durante el downtime). Los días reconstruidos se marcan
+  `reconstructed: true`; `stored_at` sigue guardado en cada item para
+  auditorías estrictas de disponibilidad.
 - Dirección en Coliseum: solo aperturas (`MR-LONG` +1, `MR-SHORT` -1); los
   `CLOSE` cuentan atención pero no dirección (evita confundir cobertura de
   shorts con compras).
@@ -57,8 +64,9 @@ señal operativa sin ficha nueva.
 
 ## Plan forward
 
-1. Acumular snapshots con `stored_at` real al menos **2 semanas continuas**
-   (si la captura sigue viva, ~2027-01-13; antes no).
+1. Acumular snapshots (uno por arranque de Docker + reconstruidos diarios por
+   `ts`) al menos **2 semanas**; los snapshots `reconstructed` se reportan por
+   separado de los de arranque real. Si la captura sigue viva, ~2027-01-13.
 2. Con ≥2 semanas, evaluar primero **poder predictivo** de:
    - `source_breadth` (nº de fuentes distintas por símbolo),
    - `direction_score` ponderado,
@@ -72,8 +80,11 @@ señal operativa sin ficha nueva.
 
 - La mayoría de los feeds solo tienen snapshots desde 2026-12-21; no hay
   historia point-in-time larga. Coliseum y Marx tienen backfill histórico pero
-  su `stored_at` es 2026-12-22; no se usan como si hubieran estado disponibles
-  antes.
+  su `stored_at` es 2026-12-22; los snapshots reconstruidos usan `ts` y se
+  marcan como tales, no como disponibilidad real de fetch.
+- El backfill tiene topes por fuente; si el downtime es muy largo (varios días)
+  puede no recuperar el 100% de los items publicados, aunque prioriza lo
+  reciente según el gap.
 - Leaderboards sin símbolo no aportan dirección por activo; se usan como
   contexto y control de salud.
 - La extracción de texto es heurística (regex + universo conocido); puede

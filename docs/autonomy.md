@@ -13,7 +13,7 @@ qué corre, cómo programarlo, cómo se avisa y cómo se frena.
 | `carry_trader.py --once` (11 símbolos) | Cada hora (Docker `carry-11`) | Carry P8.5-bis con 11 perpetuos, gross 80%/11, estado `carry_paper_11.json` |
 | `risk_engine.py` | Cada 60 s | Ejecuta stops y targets de los planes |
 | `reconcile.py` | Diario | Compara planes, venue, paper y journal |
-| `social_feeds.py fetch` | Cada hora (Docker `social-feeds`) | Snapshots de feeds sociales agénticos (`data/social/`) |
+| `social_scan.py` | Al iniciar Docker (one-shot `social-feeds`) | Fetch de todas las fuentes + backfill según gap + snapshots/radar social (`data/social/`, `data/social_radar/`) |
 | `collect_orderbook.py` | Continuo (Docker `orderbook`) | Captura piloto top-10 depth cada 5 s de 4 perpetuos (`data/orderbook/`, ver `docs/orderbook-capture.md`) |
 | Agente OpenCode | Diario / a demanda | Investiga, revisa, escribe handoff |
 
@@ -59,7 +59,7 @@ journal y `data/` siguen siendo los mismos archivos.
 | `trader` | `python trader.py run --interval-seconds 3600 --strategy all` | horaria |
 | `carry` | `python carry_trader.py run --interval-seconds 3600` | horaria |
 | `carry-11` | `python carry_trader.py run --interval-seconds 3600 --symbols <11> --gross-notional-pct 0.80 --state state/carry_paper_11.json --log state/carry_trader_11_log.jsonl` | horaria |
-| `social-feeds` | `python scripts/social_feeds.py fetch --source all --limit 25` en loop | horaria |
+| `social-feeds` | `python scripts/social_scan.py` (one-shot; `restart: "no"`) | al levantar Docker |
 | `orderbook` | `python scripts/collect_orderbook.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT --interval-seconds 5 --levels 10 --out data/orderbook` | continua (WS) |
 
 ```bash
@@ -67,7 +67,7 @@ cd cliptap-scanner
 docker compose up -d --build      # construir y arrancar
 docker compose ps                 # estado
 docker compose logs -f trader     # logs (trader | carry | carry-11 | social-feeds | orderbook)
-docker compose down               # frenar todo (los contenedores se auto-reinician si no)
+docker compose down               # frenar todo (los servicios long-running se auto-reinician; social-feeds es one-shot)
 ```
 
 - `restart: unless-stopped` + Docker Desktop al iniciar sesión mantienen los
