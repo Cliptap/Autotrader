@@ -87,6 +87,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   - P10.18 low-vol cross-sectional crypto 12 spot `t-c60e0a24` **rechazada por
     DD**: +146.24%, Sharpe 0.98, DD 22.16% (>15%), 292 trades, fees $323.47,
     DSR 0.995; BTC benchmark Sharpe 0.70/DD 76.63%. Near miss; no re-tunear.
+  - P10.19 low-vol crypto + filtro macro `t-f5156202` **rechazada por DD**:
+    +80.60%, Sharpe 0.89, DD 16.66% (>15%), 94 trades, fees $88.53, DSR 0.993
+    (N=2); BTC Sharpe 0.70/DD 76.63%. Near miss; no re-tunear.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -128,7 +131,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 493 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 494 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -532,6 +535,15 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `research/reports/lowvol-crypto-2026-12-30.md`. Infra:
   `research/strategies/lowvol.py`, `scripts/research_lowvol.py`,
   `tests/test_lowvol.py`; 493 tests pasan.
+- [x] **P10.19** Low-vol crypto + filtro macro risk-on (ficha
+  `lowvol-macro-crypto-2026-12-30.md`, trial `t-f5156202` **rechazado**,
+  familia `lowvol_crypto_1d` N=2): misma selección P10.18; si SPY<=SMA200 o
+  UUP>=SMA200 queda cash. Ret +80.60%, Sharpe 0.89, DD **16.66%** (>15%),
+  94 trades, fees $88.53, active_days 18/2281, DSR 0.993; BTC Sharpe 0.70,
+  DD 76.63%. Near miss; no re-tunear. Reporte:
+  `research/reports/lowvol-macro-crypto-2026-12-30.md`. Infra:
+  `research/strategies/lowvol_macro.py`, `scripts/research_lowvol_macro.py`,
+  `tests/test_lowvol_macro.py`; 494 tests pasan.
 
 ## P7 — Micro-capital $100
 
