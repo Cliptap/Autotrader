@@ -455,7 +455,7 @@ def _ensure_macro_cache(data_dir: Path, now: datetime | None = None) -> None:
     if fresh:
         return
     report = sync_stock_history(
-        list(MACRO_SYMBOLS), data_dir, "2020-01-01", today.isoformat(), refresh=True
+        list(MACRO_SYMBOLS), data_dir, "2008-01-01", today.isoformat(), refresh=True
     )
     errors = {symbol: value for symbol, value in report.items() if isinstance(value, str)}
     if errors and any(not path.is_file() for path in paths):

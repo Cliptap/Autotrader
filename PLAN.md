@@ -81,6 +81,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     robustez apto_para_paper**: costos x2/x3 Sharpe 1.21/1.16, DD 6.84%;
     bloques A/B/C +38.73%/+4.37%/+7.68% (Sharpe 2.14/0.47/0.68). Sesgo post-hoc
     de P10.14 documentado; siguiente paso forward paper.
+  - P10.17 reversión cross-sectional mensual 20 ETFs `t-f2e2e790`
+    **rechazada**: −67.22%, Sharpe −0.75, DD 70.15%, fees $1,787.94, DSR 0.003;
+    SPY +611.70%, Sharpe 0.75, DD 51.94%. No re-tunear.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -122,7 +125,7 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DSR por familia.
   Hitos sugeridos no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward
   P4.3/P2.4/P8.5/P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 486 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 491 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
 - Actualizado: 2026-12-30
 
@@ -504,6 +507,17 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   pasan. Reporte:
   `research/reports/macro-regime-portfolio-robustness-2026-12-30.md`. Infra:
   `scripts/research_macro_portfolio_robustness.py`.
+- [x] **P10.17** Reversión cross-sectional mensual en 20 ETFs (ficha
+  `reversal-etf-monthly-2026-12-30.md`, trial `t-f2e2e790` **rechazado**,
+  familia nueva `reversal_stocks_1d`): long 3 peores / short 3 mejores del
+  retorno pasado 21d, vol target cartera 10% (cov 30d), rebalanceo mensual,
+  fee 0.10%+slippage 0.05%; 2008-01-02→2026-12-21. Ret −67.22%, Sharpe −0.75,
+  DD 70.15%, 1992 trades, fees $1,787.94, DSR 0.003; SPY +611.70%, Sharpe 0.75,
+  DD 51.94%. Falla todos los gates; no se prueba long-only ni otras ventanas.
+  Reporte: `research/reports/reversal-etf-monthly-2026-12-30.md`. Infra:
+  `research/strategies/reversal.py`, `scripts/research_reversal.py`,
+  `tests/test_reversal.py`; 491 tests pasan. También se restauró SPY/UUP a
+  historia completa 2008 en cache (`trader.py` refresca macro desde 2008).
 
 ## P7 — Micro-capital $100
 
