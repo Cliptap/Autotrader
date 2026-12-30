@@ -6,7 +6,7 @@ de salida. Cada experimento se registra en `research/trials.jsonl`.
 Diseño de referencia: [`docs/architecture-v2.md`](docs/architecture-v2.md).
 Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-trading-2026-12.md).
 
-## Estado (2026-12-23)
+## Estado (2026-12-30)
 
 - **Fase actual**: P4.3 forward test paper (baseline TSMOM, desde 2026-12-21) +
   P2.4 variantes paper en paralelo (overlay, funding, combined, desde 2026-12-22)
@@ -51,6 +51,11 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
     +2.54 pts, hit 65.2%, Sharpe 0.42, DSR 0.820; BTC 0.96 vs ETH 0.03). Sin
     cadena histórica de opciones gratis; no se colectan snapshots ni se diseña
     paper; no re-tunear.
+  - Stops dinámicos sobre TSMOM combinado (P10.7, 2026-12-30): **rechazados**
+    (`t-d6737f6f` fijo 8%, `t-f6078bd5` trailing 8%, `t-9b9c6724` Chandelier
+    ATR14×3; familia `tsmom_crypto_1d`). Pasan gates base pero no dominan al
+    baseline `t-3eac3b52` (Sharpe 1.24, DD 3.82%); stops casi no se disparan
+    (9/3/1 eventos en 6.2 años) porque la salida Donchian ya corta antes.
 - **Infra lista**: capa social (feeds, backfill, portales; `docs/social-feeds.md`),
   research sweep/PBO/DSR + equity CSV/PNG + benchmark
   (`research/sweep.py`, `research/reporting.py`), journal automático en
@@ -80,16 +85,18 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   `docs/micro-live-adapter.md`). Perfil live separado `.env.micro_live`
   (template `.env.micro_live.example`, ignorado) + `micro_trader.py live-check`
   read-only (USDT ≥$100, saldos base 0, sin órdenes, withdrawals off, spot on,
-  clock). Señal actual plana (pesos 0); falta cargar claves live trade-only y
-  correr live-check, señal + operación paper equivalente, cuenta reconciliada y
+  clock). **2026-12-30**: credenciales live autentican OK; `live-check` ya ve
+  `enableSpotAndMarginTrading=true` y retiros off; **solo falta fondear ≥$100
+  USDT en Spot** (hoy USDT free $0). Señal actual plana (pesos 0); después
+  faltan señal + operación paper equivalente, cuenta reconciliada y
   confirmación explícita antes de cualquier orden real. Carry 11 sigue en
   paper (no ejecutable con $100). Piloto de order book/depth en curso (P10.4).
-  P10.1/P10.3 rechazados, no re-tunear; DSR por familia. Hitos sugeridos no
-  bloqueantes: P6.2 (~2027-01-04) y revisiones de forward P4.3/P2.4/P8.5/
+  P10.1/P10.3/P10.7 rechazados, no re-tunear; DSR por familia. Hitos sugeridos
+  no bloqueantes: P6.2 (~2027-01-04) y revisiones de forward P4.3/P2.4/P8.5/
   P8.5-bis (~2027-01-18/20).
-- **Verificación**: suite completa 459 tests passed + ruff limpio; CI workflow
+- **Verificación**: suite completa 463 tests passed + ruff limpio; CI workflow
   instala `mcp/ccxt/requirements.txt` con `mcp>=1.2,<2`.
-- Actualizado: 2026-12-23
+- Actualizado: 2026-12-30
 
 ## P0 — Fundación de datos (bloqueante)
 
@@ -339,6 +346,18 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   residual). Señal actual plana. No re-tunear; cualquier desvío es ficha nueva.
   Reporte: `research/reports/tsmom-micro-100-2026-12-23.md`; adapter:
   `docs/micro-live-adapter.md`.
+- [x] **P10.7** Stop loss dinámico sobre TSMOM combinado (ficha
+  `tsmom-combined-dynamic-stop-2026-12-30.md`, trials `t-d6737f6f` fijo 8%,
+  `t-f6078bd5` trailing 8%, `t-9b9c6724` Chandelier ATR14×3, todos **rechazados**,
+  familia `tsmom_crypto_1d`): mismos datos y costos que `t-3eac3b52`, stop al
+  cierre y salida a apertura siguiente, bloqueo hasta que el peso crudo vuelva
+  a 0. Resultados: fijo +40.50%/Sharpe 1.24/DD 3.82%/9 stops; trailing
+  +40.27%/1.24/3.82%/3 stops; ATR +40.21%/1.24/3.82%/1 stop. Pasan gates base
+  pero no dominan el baseline (Sharpe ≥1.24 y DD ≤3.82%); rechazados. Los stops
+  casi no se disparan porque la salida Donchian corta antes. No re-tunear.
+  Reporte: `research/reports/tsmom-combined-dynamic-stop-2026-12-30.md`.
+  Infra: `research/stops.py`, `scripts/research_stops.py`, `tests/test_stops.py`
+  (no-stop replica el motor, diff 7.28e-12; 463 tests pasan).
 
 ## P7 — Micro-capital $100
 
@@ -347,8 +366,9 @@ Evidencia: [`docs/research/agentic-trading-2026-12.md`](docs/research/agentic-tr
   DD 4.10%, DSR 0.989). Adaptador live spot-only + smoke test sandbox **OK**
   (`micro_trader.py`, `docs/micro-live-adapter.md`). Perfil live separado
   `.env.micro_live` (template `.env.micro_live.example`) + `live-check`
-  read-only listo. Falta: cargar claves live trade-only y pasar live-check,
-  señal P10.6 activa (hoy plana) y operación paper equivalente, cuenta
-  reconciliada y confirmación explícita del usuario; controles duros de riesgo
-  (2% por operación, stop, DD 10%, reconciliación) siguen. Sin mínimo de
-  semanas en paper (recomendación).
+  read-only listo. **2026-12-30**: credenciales live OK y permisos de spot
+  trading habilitados (`live-check` solo falla `usdt_free_ge_100`). Falta:
+  fondear ≥$100 USDT en Spot, señal P10.6 activa (hoy plana) y operación paper
+  equivalente, cuenta reconciliada y confirmación explícita del usuario;
+  controles duros de riesgo (2% por operación, stop, DD 10%, reconciliación)
+  siguen. Sin mínimo de semanas en paper (recomendación).
